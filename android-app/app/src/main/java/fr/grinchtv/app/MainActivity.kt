@@ -312,6 +312,24 @@ class MainActivity : ComponentActivity() {
               if ($tvFlag) {
                 enableTvHighlight();
               }
+              if (window.location.href.indexOf('heiwastream') !== -1) {
+                setInterval(function() {
+                  var allEls = document.querySelectorAll('div, span, p, button, a');
+                  for (var i = 0; i < allEls.length; i++) {
+                    var el = allEls[i];
+                    var text = el.innerText || el.textContent || '';
+                    if (text.indexOf('30 seconde') !== -1 || text.indexOf('patienter') !== -1 || text.indexOf('secondes') !== -1) {
+                      if (el.tagName === 'BUTTON' || el.tagName === 'A' || el.onclick) {
+                        try { el.click(); } catch(e) {}
+                      }
+                      var box = el.closest('.modal, .overlay, .popup, [class*="wait"], [class*="timer"]');
+                      if (box && box !== document.body && box !== document.documentElement) {
+                        box.style.display = 'none';
+                      }
+                    }
+                  }
+                }, 1000);
+              }
               document.addEventListener('focusin', function(ev) {
                 var t = ev.target;
                 var tag = t && t.tagName ? t.tagName.toUpperCase() : '';

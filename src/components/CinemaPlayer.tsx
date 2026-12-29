@@ -361,8 +361,7 @@ export function CinemaPlayer({
         e.key === 'ArrowUp' ||
         e.key === 'ArrowDown' ||
         e.key === 'ArrowLeft' ||
-        e.key === 'ArrowRight' ||
-        e.key === 'Enter'
+        e.key === 'ArrowRight'
       ) {
         if (!controlsVisible) {
           e.preventDefault();
@@ -373,6 +372,14 @@ export function CinemaPlayer({
         } else {
           revealControls();
         }
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setControlsVisible((prev) => {
+          const next = !prev;
+          if (next) revealControls();
+          else if (hideTimerRef.current !== null) window.clearTimeout(hideTimerRef.current);
+          return next;
+        });
       }
     };
     const onWindowBlur = () => {
@@ -599,6 +606,16 @@ export function CinemaPlayer({
       ref={containerRef}
       tabIndex={-1}
       onMouseMove={revealControls}
+      onClick={(e) => {
+        const targetEl = e.target as HTMLElement;
+        if (targetEl.closest('button') || targetEl.closest('input')) return;
+        setControlsVisible((prev) => {
+          const next = !prev;
+          if (next) revealControls();
+          else if (hideTimerRef.current !== null) window.clearTimeout(hideTimerRef.current);
+          return next;
+        });
+      }}
       onFocusCapture={() => {
         if (controlsVisible) revealControls();
       }}

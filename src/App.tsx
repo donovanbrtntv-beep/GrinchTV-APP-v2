@@ -103,7 +103,7 @@ function formatHistorySubtitle(entry: WatchHistoryItem): string {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('home');
-  const [searchOpen, setSearchOpen] = useState(true);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [detailTarget, setDetailTarget] = useState<{ type: MediaType; id: number } | null>(null);
   const [requestTarget, setRequestTarget] = useState<RequestModalTarget | null>(null);
   const [playbackTarget, setPlaybackTarget] = useState<PlaybackTarget | null>(null);
