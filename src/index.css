@@ -23,9 +23,12 @@
     scroll-padding-top: 84px;
     scrollbar-width: none;
     -ms-overflow-style: none;
+    max-width: 100vw;
+    overflow-x: hidden;
   }
 
   body {
+    max-width: 100vw;
     overflow-x: hidden;
     background-color: #070907;
     color: #f3f5f1;

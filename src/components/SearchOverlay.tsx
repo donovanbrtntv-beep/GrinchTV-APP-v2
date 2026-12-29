@@ -33,7 +33,14 @@ export function SearchOverlay({
       if (e.key === 'Escape') onClose();
     };
     document.addEventListener('keydown', onKey);
-    const timer = setTimeout(() => inputRef.current?.focus(), 40);
+    const timer = setTimeout(() => {
+      const input = inputRef.current;
+      if (input) {
+        input.focus({ preventScroll: true });
+        // On Android WebView / TV, blur immediately so software keyboard doesn't pop up automatically on load
+        input.blur();
+      }
+    }, 60);
     return () => {
       document.removeEventListener('keydown', onKey);
       clearTimeout(timer);
@@ -108,6 +115,12 @@ export function SearchOverlay({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === 'Select' || e.keyCode === 13 || e.keyCode === 23) {
+                // User pressed OK/Enter on the search input: explicitly request keyboard focus
+                e.currentTarget.focus();
+              }
+            }}
             placeholder="Rechercher un film, une série ou une chaîne TV..."
             className="flex-1 bg-transparent text-lg sm:text-xl text-[#f3f5f1] placeholder:text-[#707a6f] focus:outline-none"
           />
