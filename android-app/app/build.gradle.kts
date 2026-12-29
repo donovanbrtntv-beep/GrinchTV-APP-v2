@@ -80,8 +80,8 @@ android {
                 storeFile = persistentKeystore
                 storeType = "PKCS12"
                 storePassword = "android"
-                keyAlias = "androiddebugkey"
-                keyPassword = "android"
+                this.keyAlias = "androiddebugkey"
+                this.keyPassword = "android"
             }
         }
     }
