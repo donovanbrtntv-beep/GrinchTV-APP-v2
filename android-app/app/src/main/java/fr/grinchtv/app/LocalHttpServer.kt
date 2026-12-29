@@ -50,6 +50,25 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.GZIPInputStream
 
+@Serializable
+private data class EpgProgram(
+    val channelId: String,
+    val title: String,
+    val description: String,
+    val category: String,
+    val icon: String? = null,
+    val start: Long,
+    val stop: Long
+)
+
+@Serializable
+private data class EpgGuide(
+    val updatedAt: Long,
+    val byChannelId: Map<String, List<EpgProgram>>,
+    val channelNameToId: Map<String, String>,
+    val iconByChannelId: Map<String, String>
+)
+
 class LocalHttpServer(
     private val context: Context,
     private val updater: AppUpdater
@@ -1378,25 +1397,6 @@ document.addEventListener('DOMContentLoaded',purgeInjectedAds);
     }
 
     // ==================== FRANCE EPG STREAMING PARSER ====================
-
-    @Serializable
-    private data class EpgProgram(
-        val channelId: String,
-        val title: String,
-        val description: String,
-        val category: String,
-        val icon: String? = null,
-        val start: Long,
-        val stop: Long
-    )
-
-    @Serializable
-    private data class EpgGuide(
-        val updatedAt: Long,
-        val byChannelId: Map<String, List<EpgProgram>>,
-        val channelNameToId: Map<String, String>,
-        val iconByChannelId: Map<String, String>
-    )
 
     private fun normExact(value: String): String {
         val decomposed = Normalizer.normalize(value.lowercase(Locale.FRENCH), Normalizer.Form.NFD)
