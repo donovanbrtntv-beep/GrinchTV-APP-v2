@@ -163,7 +163,7 @@ function LiveEpgProgressBar({
         stop={stop}
         delayMs={delayMs}
         trackClassName="h-2 w-full rounded-full bg-white/15 overflow-hidden"
-        barClassName="h-full w-full origin-left rounded-full bg-gradient-to-r from-[#4da61c] via-[#65c429] to-[#8ae252] shadow-[0_0_12px_rgba(101,196,41,0.55)] will-change-transform"
+        barClassName="h-full w-full origin-left rounded-full bg-[#65c429] bg-[linear-gradient(90deg,#4da61c,#65c429,#8ae252)] shadow-[0_0_12px_rgba(101,196,41,0.55)] will-change-transform"
         onEnded={onEnded}
       />
       <div className="flex items-center justify-between text-[11px] font-mono text-[#9ea99d] tabular-nums">
@@ -797,6 +797,7 @@ export function LiveTvView({
   useEffect(() => {
     if (!playerOpen) return;
     document.body.style.overflow = 'hidden';
+    window.GrinchAndroid?.setPlayerMode?.(true);
     revealOverlay();
 
     const onFs = () => setIsNativeFullscreen(Boolean(document.fullscreenElement));
@@ -840,6 +841,7 @@ export function LiveTvView({
     document.addEventListener('keydown', onKey);
     return () => {
       document.body.style.overflow = '';
+      window.GrinchAndroid?.setPlayerMode?.(false);
       if (hideTimerRef.current !== null) {
         window.clearTimeout(hideTimerRef.current);
       }
@@ -1172,7 +1174,7 @@ export function LiveTvView({
               else revealOverlay();
             }
           }}
-          className={`fixed inset-0 z-50 h-screen w-screen bg-black overflow-hidden select-none ${
+          className={`fixed inset-0 z-50 h-full w-full bg-black overflow-hidden select-none ${
             keepOverlayOpen ? 'cursor-default' : 'cursor-none'
           }`}
           role="dialog"

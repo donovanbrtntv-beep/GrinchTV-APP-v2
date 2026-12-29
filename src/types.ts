@@ -221,3 +221,15 @@ export interface SessionState {
 export type WatchedEpisodesMap = Record<number, string[]>;
 export type EpisodeProgressMap = Record<number, Record<string, number>>;
 export type EpisodeDurationsMap = Record<number, Record<string, number>>;
+
+declare global {
+  interface Window {
+    GrinchAndroid?: {
+      isAndroid?: () => boolean;
+      isTv?: () => boolean;
+      checkForUpdates?: () => void;
+      setPlayerMode?: (active: boolean) => void;
+    };
+  }
+}
+

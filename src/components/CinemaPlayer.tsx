@@ -336,6 +336,7 @@ export function CinemaPlayer({
   useEffect(() => {
     if (!target) return;
     document.body.style.overflow = 'hidden';
+    window.GrinchAndroid?.setPlayerMode?.(true);
     revealControls();
 
     const onKey = (e: KeyboardEvent) => {
@@ -470,6 +471,7 @@ export function CinemaPlayer({
 
     return () => {
       document.body.style.overflow = '';
+      window.GrinchAndroid?.setPlayerMode?.(false);
       window.clearInterval(elapsedInterval);
       if (hideTimerRef.current !== null) {
         window.clearTimeout(hideTimerRef.current);
@@ -563,7 +565,7 @@ export function CinemaPlayer({
     <div
       ref={containerRef}
       onMouseMove={revealControls}
-      className="fixed inset-0 z-50 h-screen w-screen bg-black overflow-hidden"
+      className="fixed inset-0 z-50 h-full w-full bg-black overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label={`Lecteur plein écran ${target.title}`}

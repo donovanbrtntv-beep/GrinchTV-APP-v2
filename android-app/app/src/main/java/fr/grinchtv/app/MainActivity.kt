@@ -47,6 +47,8 @@ class MainActivity : ComponentActivity() {
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var isTvDevice: Boolean = false
+    @Volatile
+    private var playerImmersive: Boolean = false
     private var pendingApkFile: File? = null
     private var lastBackPressMs: Long = 0L
 
@@ -66,6 +68,13 @@ class MainActivity : ComponentActivity() {
         fun checkForUpdates() {
             updater.startCheck()
         }
+
+        @JavascriptInterface
+        fun setPlayerMode(active: Boolean) {
+            runOnUiThread {
+                updatePlayerImmersive(active)
+            }
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -79,6 +88,12 @@ class MainActivity : ComponentActivity() {
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
         window.statusBarColor = Color.parseColor("#070907")
         window.navigationBarColor = Color.parseColor("#070907")
         WindowInsetsControllerCompat(window, window.decorView).apply {
@@ -124,19 +139,19 @@ class MainActivity : ComponentActivity() {
         rootContainer.addView(fullscreenContainer)
         setContentView(rootContainer)
 
+        ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
+            if (isTvDevice || playerImmersive || customView != null) {
+                view.setPadding(0, 0, 0, 0)
+            } else {
+                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            }
+            insets
+        }
+
         if (isTvDevice) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
             applySystemBars(fullscreen = true)
-        } else {
-            ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
-                if (customView == null) {
-                    val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-                    view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-                } else {
-                    view.setPadding(0, 0, 0, 0)
-                }
-                insets
-            }
         }
 
         configureWebView()
@@ -258,7 +273,9 @@ class MainActivity : ComponentActivity() {
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
                 )
+                fullscreenContainer.setPadding(0, 0, 0, 0)
                 fullscreenContainer.visibility = View.VISIBLE
+                webView.setPadding(0, 0, 0, 0)
                 webView.visibility = View.GONE
                 applySystemBars(fullscreen = true)
             }
@@ -293,6 +310,18 @@ class MainActivity : ComponentActivity() {
         view.evaluateJavascript(js, null)
     }
 
+    private fun updatePlayerImmersive(active: Boolean) {
+        playerImmersive = active
+        if (!isTvDevice) {
+            requestedOrientation = if (active) {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        }
+        applySystemBars(fullscreen = isTvDevice || playerImmersive || customView != null)
+    }
+
     private fun exitCustomFullscreen() {
         val view = customView ?: return
         fullscreenContainer.removeView(view)
@@ -301,20 +330,36 @@ class MainActivity : ComponentActivity() {
         customView = null
         customViewCallback?.onCustomViewHidden()
         customViewCallback = null
-        if (!isTvDevice) {
-            applySystemBars(fullscreen = false)
-        }
+        applySystemBars(fullscreen = isTvDevice || playerImmersive)
     }
 
+    @Suppress("DEPRECATION")
     private fun applySystemBars(fullscreen: Boolean) {
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         if (fullscreen) {
             controller.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller.hide(WindowInsetsCompat.Type.systemBars())
+            window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            window.decorView.systemUiVisibility = (
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_FULLSCREEN
+                )
+            webView.setPadding(0, 0, 0, 0)
         } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
             controller.show(WindowInsetsCompat.Type.systemBars())
+            window.decorView.systemUiVisibility = (
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                )
         }
+        ViewCompat.requestApplyInsets(webView)
     }
 
     private fun registerBackHandler() {
@@ -394,9 +439,19 @@ class MainActivity : ComponentActivity() {
         runCatching { startActivity(installIntent) }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && (isTvDevice || playerImmersive || customView != null)) {
+            applySystemBars(fullscreen = true)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         webView.onResume()
+        if (isTvDevice || playerImmersive || customView != null) {
+            applySystemBars(fullscreen = true)
+        }
         val pending = pendingApkFile
         if (pending != null &&
             (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls())

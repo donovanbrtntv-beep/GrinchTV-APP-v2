@@ -149,7 +149,7 @@ export function ReleaseNotesModal({ notes, onDismiss }: ReleaseNotesModalProps) 
     >
       <div className="relative w-full max-w-2xl max-h-[85vh] flex flex-col rounded-2xl bg-[#0d120d] border border-[#2d402b] shadow-[0_32px_90px_rgba(0,0,0,0.85)] overflow-hidden">
         {/* Top Green Accent Line */}
-        <div className="h-1 w-full bg-gradient-to-r from-[#3f8f13] via-[#65c429] to-[#98ee61] shrink-0" />
+        <div className="h-1 w-full bg-[#65c429] bg-[linear-gradient(90deg,#3f8f13,#65c429,#98ee61)] shrink-0" />
 
         {/* Header */}
         <div className="px-6 sm:px-8 pt-6 pb-5 border-b border-[#1c261b] flex items-start justify-between gap-4 shrink-0">
