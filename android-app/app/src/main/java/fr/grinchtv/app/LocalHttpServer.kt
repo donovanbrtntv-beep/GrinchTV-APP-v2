@@ -955,8 +955,9 @@ document.addEventListener('DOMContentLoaded',purgeInjectedAds);
             .replace(referrerMetaRe, "")
 
         val injection = """<meta name="referrer" content="no-referrer"><base href="$origin/">${buildBlinkFluxShieldScript(origin)}${buildProxyVideoTrackerScript()}"""
-        return if (headOpenRe.containsMatchIn(cleaned)) {
-            headOpenRe.replaceFirst(cleaned) { it.value + injection }
+        val headMatch = headOpenRe.find(cleaned)
+        return if (headMatch != null) {
+            cleaned.substring(0, headMatch.range.last + 1) + injection + cleaned.substring(headMatch.range.last + 1)
         } else {
             injection + cleaned
         }
@@ -1169,8 +1170,9 @@ document.addEventListener('DOMContentLoaded',purgeInjectedAds);
         }.replace(referrerMetaRe, "")
 
         val injection = """<meta name="referrer" content="no-referrer"><base href="https://api.moviez.ac/">${buildMoviezShieldScript(virtualPath)}${buildProxyVideoTrackerScript()}"""
-        return if (headOpenRe.containsMatchIn(cleaned)) {
-            headOpenRe.replaceFirst(cleaned) { it.value + injection }
+        val headMatch = headOpenRe.find(cleaned)
+        return if (headMatch != null) {
+            cleaned.substring(0, headMatch.range.last + 1) + injection + cleaned.substring(headMatch.range.last + 1)
         } else {
             injection + cleaned
         }
