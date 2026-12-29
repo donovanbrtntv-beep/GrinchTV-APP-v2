@@ -125,11 +125,12 @@ export function ReleaseNotesModal({ notes, onDismiss }: ReleaseNotesModalProps) 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.stopPropagation();
         onDismiss();
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [onDismiss]);
 
   const dateLabel = formatFrenchDate(notes.publishedAt);

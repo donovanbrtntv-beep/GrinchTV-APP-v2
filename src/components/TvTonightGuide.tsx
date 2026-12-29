@@ -101,7 +101,7 @@ export function TvTonightGuide({
                     onSelectChannel(ch);
                   }
                 }}
-                className="group grid grid-cols-1 md:grid-cols-[210px_1fr_1fr_1fr] gap-3 md:gap-4 px-4 py-3.5 hover:bg-[#121912] cursor-pointer transition-colors items-center"
+                className="group grid grid-cols-1 md:grid-cols-[210px_1fr_1fr_1fr] gap-3 md:gap-4 px-4 py-3.5 hover:bg-[#121912] focus-within:bg-[#121912] cursor-pointer transition-colors items-center"
               >
                 {/* Channel Info */}
                 <div className="flex items-center gap-3 min-w-0">
@@ -171,7 +171,7 @@ export function TvTonightGuide({
                           stop={epg.current.stop}
                           delayMs={delayMs}
                           trackClassName="flex-1 h-1 rounded-full bg-[#1e281e] overflow-hidden max-w-[110px]"
-                          barClassName="h-full w-full origin-left bg-[#65c429] rounded-full will-change-transform"
+                          barClassName="h-full bg-[#65c429] rounded-full"
                         />
                       </div>
                     </>

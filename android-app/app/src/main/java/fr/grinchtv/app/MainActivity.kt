@@ -49,6 +49,12 @@ class MainActivity : ComponentActivity() {
     private var isTvDevice: Boolean = false
     @Volatile
     private var playerImmersive: Boolean = false
+    @Volatile
+    private var liveTvOpen: Boolean = false
+    @Volatile
+    private var textInputFocused: Boolean = false
+    @Volatile
+    private var tvClassApplied: Boolean = false
     private var pendingApkFile: File? = null
     private var lastBackPressMs: Long = 0L
 
@@ -74,6 +80,16 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 updatePlayerImmersive(active)
             }
+        }
+
+        @JavascriptInterface
+        fun setLiveTvOpen(open: Boolean) {
+            liveTvOpen = open
+        }
+
+        @JavascriptInterface
+        fun setTextInputFocused(focused: Boolean) {
+            textInputFocused = focused
         }
     }
 
@@ -140,19 +156,14 @@ class MainActivity : ComponentActivity() {
         setContentView(rootContainer)
 
         ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
-            if (isTvDevice || playerImmersive || customView != null) {
-                view.setPadding(0, 0, 0, 0)
-            } else {
-                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-                view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            }
+            view.setPadding(0, 0, 0, 0)
             insets
         }
 
         if (isTvDevice) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-            applySystemBars(fullscreen = true)
         }
+        applySystemBars(fullscreen = true)
 
         configureWebView()
         registerBackHandler()
@@ -287,24 +298,45 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun injectAndroidEnhancements(view: WebView) {
-        val tvFlag = if (isTvDevice) "true" else "false"
+        val tvFlag = if (isTvDevice || tvClassApplied) "true" else "false"
+        if (isTvDevice) tvClassApplied = true
         val js = """
             (function() {
               if (window.__grinchtv_android_init) return;
               window.__grinchtv_android_init = true;
+              var enableTvHighlight = function() {
+                if (!document.documentElement.classList.contains('is-tv')) {
+                  document.documentElement.classList.add('is-tv');
+                }
+              };
               if ($tvFlag) {
-                document.documentElement.classList.add('is-tv');
-                document.addEventListener('focusin', function(ev) {
-                  var t = ev.target;
-                  if (t && typeof t.scrollIntoView === 'function') {
-                    try {
-                      t.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
-                    } catch (e) {
-                      t.scrollIntoView(false);
-                    }
-                  }
-                }, true);
+                enableTvHighlight();
               }
+              document.addEventListener('focusin', function(ev) {
+                var t = ev.target;
+                var tag = t && t.tagName ? t.tagName.toUpperCase() : '';
+                var isInput = tag === 'INPUT' || tag === 'TEXTAREA' || (t && t.isContentEditable);
+                if (window.GrinchAndroid && typeof window.GrinchAndroid.setTextInputFocused === 'function') {
+                  window.GrinchAndroid.setTextInputFocused(Boolean(isInput));
+                }
+                if (document.documentElement.classList.contains('is-tv') && t && typeof t.scrollIntoView === 'function') {
+                  try {
+                    t.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+                  } catch (e) {
+                    t.scrollIntoView(false);
+                  }
+                }
+              }, true);
+              document.addEventListener('focusout', function() {
+                setTimeout(function() {
+                  var a = document.activeElement;
+                  var tag = a && a.tagName ? a.tagName.toUpperCase() : '';
+                  var isInput = tag === 'INPUT' || tag === 'TEXTAREA' || (a && a.isContentEditable);
+                  if (window.GrinchAndroid && typeof window.GrinchAndroid.setTextInputFocused === 'function') {
+                    window.GrinchAndroid.setTextInputFocused(Boolean(isInput));
+                  }
+                }, 0);
+              }, true);
             })();
         """.trimIndent()
         view.evaluateJavascript(js, null)
@@ -319,7 +351,7 @@ class MainActivity : ComponentActivity() {
                 ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
         }
-        applySystemBars(fullscreen = isTvDevice || playerImmersive || customView != null)
+        applySystemBars(fullscreen = true)
     }
 
     private fun exitCustomFullscreen() {
@@ -330,7 +362,7 @@ class MainActivity : ComponentActivity() {
         customView = null
         customViewCallback?.onCustomViewHidden()
         customViewCallback = null
-        applySystemBars(fullscreen = isTvDevice || playerImmersive)
+        applySystemBars(fullscreen = true)
     }
 
     @Suppress("DEPRECATION")
@@ -371,11 +403,11 @@ class MainActivity : ComponentActivity() {
                 }
                 val js = """
                     (function() {
-                      var hasOverlay = !!document.querySelector('[role="dialog"], .grinch-intro-veil');
+                      var hasOverlay = !!document.querySelector('[role="dialog"], .grinch-intro-veil, nav[aria-label="Navigation mobile"]');
                       if (hasOverlay) {
                         var ev = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true });
-                        document.dispatchEvent(ev);
-                        window.dispatchEvent(ev);
+                        var target = document.activeElement || document.body || document;
+                        target.dispatchEvent(ev);
                         return 'closed';
                       }
                       return 'none';
@@ -405,10 +437,73 @@ class MainActivity : ComponentActivity() {
         })
     }
 
+    private fun dispatchLiveTvZap(delta: Int) {
+        val js = "window.dispatchEvent(new CustomEvent('grinchtv:channel-zap', { detail: { delta: $delta } }));"
+        webView.evaluateJavascript(js, null)
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER) {
-            if (event.action == KeyEvent.ACTION_DOWN && !webView.hasFocus() && customView == null) {
+        val code = event.keyCode
+        val isDpad = code == KeyEvent.KEYCODE_DPAD_UP ||
+            code == KeyEvent.KEYCODE_DPAD_DOWN ||
+            code == KeyEvent.KEYCODE_DPAD_LEFT ||
+            code == KeyEvent.KEYCODE_DPAD_RIGHT ||
+            code == KeyEvent.KEYCODE_DPAD_CENTER
+
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            if (isDpad && !tvClassApplied) {
+                tvClassApplied = true
+                webView.evaluateJavascript("document.documentElement.classList.add('is-tv');", null)
+            }
+            if ((code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) &&
+                !webView.hasFocus() && customView == null
+            ) {
                 webView.requestFocus()
+            }
+            if (liveTvOpen && customView == null) {
+                when (code) {
+                    KeyEvent.KEYCODE_CHANNEL_UP,
+                    KeyEvent.KEYCODE_PAGE_UP,
+                    KeyEvent.KEYCODE_MEDIA_NEXT -> {
+                        dispatchLiveTvZap(1)
+                        return true
+                    }
+                    KeyEvent.KEYCODE_CHANNEL_DOWN,
+                    KeyEvent.KEYCODE_PAGE_DOWN,
+                    KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
+                        dispatchLiveTvZap(-1)
+                        return true
+                    }
+                    KeyEvent.KEYCODE_PLUS,
+                    KeyEvent.KEYCODE_NUMPAD_ADD -> {
+                        if (!textInputFocused) {
+                            dispatchLiveTvZap(1)
+                            return true
+                        }
+                    }
+                    KeyEvent.KEYCODE_MINUS,
+                    KeyEvent.KEYCODE_NUMPAD_SUBTRACT -> {
+                        if (!textInputFocused) {
+                            dispatchLiveTvZap(-1)
+                            return true
+                        }
+                    }
+                }
+            }
+        } else if (event.action == KeyEvent.ACTION_UP && liveTvOpen && customView == null) {
+            when (code) {
+                KeyEvent.KEYCODE_CHANNEL_UP,
+                KeyEvent.KEYCODE_CHANNEL_DOWN,
+                KeyEvent.KEYCODE_PAGE_UP,
+                KeyEvent.KEYCODE_PAGE_DOWN,
+                KeyEvent.KEYCODE_MEDIA_NEXT,
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS -> return true
+                KeyEvent.KEYCODE_PLUS,
+                KeyEvent.KEYCODE_NUMPAD_ADD,
+                KeyEvent.KEYCODE_MINUS,
+                KeyEvent.KEYCODE_NUMPAD_SUBTRACT -> {
+                    if (!textInputFocused) return true
+                }
             }
         }
         return super.dispatchKeyEvent(event)
@@ -441,7 +536,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && (isTvDevice || playerImmersive || customView != null)) {
+        if (hasFocus) {
             applySystemBars(fullscreen = true)
         }
     }
@@ -449,9 +544,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         webView.onResume()
-        if (isTvDevice || playerImmersive || customView != null) {
-            applySystemBars(fullscreen = true)
-        }
+        applySystemBars(fullscreen = true)
         val pending = pendingApkFile
         if (pending != null &&
             (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls())

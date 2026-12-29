@@ -229,6 +229,8 @@ declare global {
       isTv?: () => boolean;
       checkForUpdates?: () => void;
       setPlayerMode?: (active: boolean) => void;
+      setLiveTvOpen?: (open: boolean) => void;
+      setTextInputFocused?: (focused: boolean) => void;
     };
   }
 }

@@ -897,7 +897,7 @@ export default function App() {
                   <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#f3f5f1]">
                     Reprendre la lecture
                   </h2>
-                  <div className="flex gap-4 overflow-x-auto no-scrollbar pb-2">
+                  <div className="flex gap-4 overflow-x-auto no-scrollbar pt-2 px-1 -mx-1 pb-3">
                     {history.slice(0, 12).map((entry) => (
                       <div
                         key={`hist-${entry.type}-${entry.id}`}

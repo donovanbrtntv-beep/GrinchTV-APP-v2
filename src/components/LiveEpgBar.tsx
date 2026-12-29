@@ -16,7 +16,7 @@ export function LiveEpgBar({
   stop,
   delayMs = 0,
   trackClassName = 'h-1.5 w-full rounded-full bg-[#1d271c] overflow-hidden',
-  barClassName = 'h-full w-full origin-left bg-[#65c429] rounded-full will-change-transform',
+  barClassName = 'h-full bg-[#65c429] rounded-full',
   onEnded,
 }: LiveEpgBarProps) {
   const barRef = useRef<HTMLDivElement>(null);
@@ -34,7 +34,7 @@ export function LiveEpgBar({
       const effectiveNow = nowMs - delayMs;
       const ratio = Math.min(1, Math.max(0, (effectiveNow - start) / duration));
       if (barRef.current) {
-        barRef.current.style.transform = `scaleX(${ratio})`;
+        barRef.current.style.width = `${(ratio * 100).toFixed(3)}%`;
       }
       if (effectiveNow >= stop && !endedRef.current) {
         endedRef.current = true;
@@ -51,7 +51,7 @@ export function LiveEpgBar({
       <div
         ref={barRef}
         className={barClassName}
-        style={{ transform: `scaleX(${initialRatio})` }}
+        style={{ width: `${(initialRatio * 100).toFixed(3)}%` }}
       />
     </div>
   );

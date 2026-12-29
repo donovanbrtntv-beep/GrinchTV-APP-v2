@@ -39,6 +39,18 @@ export function Header({
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setMobileOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [mobileOpen]);
+
   const handleNav = (tab: AppTab) => {
     onSelectTab(tab);
     setMobileOpen(false);
@@ -47,7 +59,7 @@ export function Header({
 
   return (
     <header
-      className={`fixed top-0 inset-x-0 z-40 transition-colors duration-200 ${
+      className={`fixed top-0 inset-x-0 z-40 pt-[env(safe-area-inset-top)] transition-colors duration-200 ${
         scrolled || mobileOpen
           ? 'bg-[#070907]/95 backdrop-blur-md border-b border-[#1f271f]'
           : 'bg-gradient-to-b from-[#070907]/90 via-[#070907]/45 to-transparent'

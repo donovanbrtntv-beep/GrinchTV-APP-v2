@@ -94,13 +94,14 @@ export function MediaCard({
   return (
     <article className="group flex flex-col gap-2.5 w-full min-w-0">
       <div
-        className="relative aspect-[2/3] w-full overflow-hidden rounded-lg bg-[#121712] border border-[#1f271f] transition-transform duration-200 ease-out group-hover:-translate-y-1 group-focus-within:-translate-y-1 group-focus-within:ring-2 group-focus-within:ring-[#65c429] group-focus-within:border-[#65c429]"
+        className="relative aspect-[2/3] w-full overflow-hidden rounded-lg bg-[#121712] border border-[#1f271f] transition-transform duration-200 ease-out group-hover:-translate-y-1 group-focus-within:-translate-y-1 group-focus-within:ring-[3px] group-focus-within:ring-[#7be03e] group-focus-within:border-[#7be03e] group-focus-within:shadow-[0_0_24px_rgba(123,224,62,0.42)]"
         title={ribbonTooltip}
       >
         <button
+          data-tv-card=""
           type="button"
           onClick={() => onSelect(type, item.id)}
-          className="block h-full w-full text-left focus:outline-none focus-visible:outline-none"
+          className="block h-full w-full text-left"
           aria-label={`Ouvrir ${title}`}
         >
           {posterUrl ? (
@@ -214,12 +215,11 @@ export function MediaCard({
         )}
       </div>
 
-      <button
-        type="button"
+      <div
         onClick={() => onSelect(type, item.id)}
-        className="text-left min-w-0 flex flex-col gap-0.5"
+        className="cursor-pointer text-left min-w-0 flex flex-col gap-0.5"
       >
-        <h3 className="text-sm font-semibold text-[#f3f5f1] truncate group-hover:text-[#65c429] transition-colors">
+        <h3 className="text-sm font-semibold text-[#f3f5f1] truncate group-hover:text-[#65c429] group-focus-within:text-[#7be03e] transition-colors">
           {title}
         </h3>
         <div className="flex items-center gap-1.5 text-xs text-[#9aa39a] tabular-nums truncate">
@@ -246,7 +246,7 @@ export function MediaCard({
             </>
           )}
         </div>
-      </button>
+      </div>
     </article>
   );
 }

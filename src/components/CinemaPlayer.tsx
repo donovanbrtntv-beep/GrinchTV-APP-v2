@@ -154,6 +154,7 @@ export function CinemaPlayer({
   onMarkEpisodeWatched,
 }: CinemaPlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const hideTimerRef = useRef<number | null>(null);
   const hoveringControlsRef = useRef(false);
@@ -183,7 +184,7 @@ export function CinemaPlayer({
       if (!hoveringControlsRef.current) {
         setControlsVisible(false);
       }
-    }, 2500);
+    }, 4000);
   }, []);
 
   const revealControls = useCallback(() => {
@@ -338,11 +339,16 @@ export function CinemaPlayer({
     document.body.style.overflow = 'hidden';
     window.GrinchAndroid?.setPlayerMode?.(true);
     revealControls();
+    const raf = window.requestAnimationFrame(() => {
+      closeBtnRef.current?.focus({ preventScroll: true });
+    });
 
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.key === 'Escape' && !document.fullscreenElement) {
+        e.preventDefault();
+        e.stopPropagation();
         flushElapsedFallback();
         if (autoMinutesRef.current > 0) {
           commitAutoProgress(autoMinutesRef.current, lastDurationRef.current, false);
@@ -351,6 +357,22 @@ export function CinemaPlayer({
       } else if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
         toggleFullscreen();
+      } else if (
+        e.key === 'ArrowUp' ||
+        e.key === 'ArrowDown' ||
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowRight' ||
+        e.key === 'Enter'
+      ) {
+        if (!controlsVisible) {
+          e.preventDefault();
+          revealControls();
+          window.requestAnimationFrame(() => {
+            closeBtnRef.current?.focus({ preventScroll: true });
+          });
+        } else {
+          revealControls();
+        }
       }
     };
     const onWindowBlur = () => {
@@ -464,19 +486,20 @@ export function CinemaPlayer({
 
     const elapsedInterval = window.setInterval(flushElapsedFallback, 15_000);
 
-    document.addEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
     document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('blur', onWindowBlur);
     window.addEventListener('message', onMessage);
 
     return () => {
+      window.cancelAnimationFrame(raf);
       document.body.style.overflow = '';
       window.GrinchAndroid?.setPlayerMode?.(false);
       window.clearInterval(elapsedInterval);
       if (hideTimerRef.current !== null) {
         window.clearTimeout(hideTimerRef.current);
       }
-      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onKey, true);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('blur', onWindowBlur);
       window.removeEventListener('message', onMessage);
@@ -484,6 +507,7 @@ export function CinemaPlayer({
   }, [
     target,
     activeSource,
+    controlsVisible,
     onClose,
     revealControls,
     toggleFullscreen,
@@ -497,6 +521,15 @@ export function CinemaPlayer({
     if (!target) return;
     revealControls();
   }, [target?.id, target?.type, target?.season, target?.episode, revealControls]);
+
+  useEffect(() => {
+    if (!target || controlsVisible) return;
+    const container = containerRef.current;
+    const activeEl = document.activeElement as HTMLElement | null;
+    if (container && activeEl && activeEl !== container && activeEl.tagName !== 'IFRAME' && container.contains(activeEl)) {
+      container.focus({ preventScroll: true });
+    }
+  }, [target, controlsVisible]);
 
   if (!target) return null;
 
@@ -564,8 +597,12 @@ export function CinemaPlayer({
   return (
     <div
       ref={containerRef}
+      tabIndex={-1}
       onMouseMove={revealControls}
-      className="fixed inset-0 z-50 h-full w-full bg-black overflow-hidden"
+      onFocusCapture={() => {
+        if (controlsVisible) revealControls();
+      }}
+      className="fixed inset-0 z-50 h-full w-full bg-black overflow-hidden outline-none"
       role="dialog"
       aria-modal="true"
       aria-label={`Lecteur plein écran ${target.title}`}
@@ -615,6 +652,7 @@ export function CinemaPlayer({
           }`}
         >
           <button
+            ref={closeBtnRef}
             type="button"
             onClick={handleClose}
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-black/65 backdrop-blur-md border border-white/20 text-sm font-medium text-[#f3f5f1] hover:bg-black/90 hover:border-white/35 transition-colors whitespace-nowrap shrink-0"

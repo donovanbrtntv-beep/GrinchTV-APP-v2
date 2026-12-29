@@ -163,7 +163,7 @@ function LiveEpgProgressBar({
         stop={stop}
         delayMs={delayMs}
         trackClassName="h-2 w-full rounded-full bg-white/15 overflow-hidden"
-        barClassName="h-full w-full origin-left rounded-full bg-[#65c429] bg-[linear-gradient(90deg,#4da61c,#65c429,#8ae252)] shadow-[0_0_12px_rgba(101,196,41,0.55)] will-change-transform"
+        barClassName="h-full rounded-full bg-[#65c429] bg-[linear-gradient(90deg,#4da61c,#65c429,#8ae252)] shadow-[0_0_12px_rgba(101,196,41,0.55)]"
         onEnded={onEnded}
       />
       <div className="flex items-center justify-between text-[11px] font-mono text-[#9ea99d] tabular-nums">
@@ -199,6 +199,13 @@ export function LiveTvView({
 }: LiveTvViewProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const playerWrapperRef = useRef<HTMLDivElement>(null);
+  const playButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerBtnRef = useRef<HTMLButtonElement>(null);
+  const drawerCloseBtnRef = useRef<HTMLButtonElement>(null);
+  const activeDrawerChannelRef = useRef<HTMLButtonElement>(null);
+  const fluxTriggerRef = useRef<HTMLButtonElement>(null);
+  const fluxFirstBtnRef = useRef<HTMLButtonElement>(null);
+  const guideTriggerRef = useRef<HTMLButtonElement>(null);
   const hlsRef = useRef<Hls | null>(null);
   const hideTimerRef = useRef<number | null>(null);
   const hoveringOverlayRef = useRef(false);
@@ -276,7 +283,7 @@ export function LiveTvView({
       if (!hoveringOverlayRef.current) {
         setOverlayVisible(false);
       }
-    }, 1800);
+    }, 3600);
   }, []);
 
   const revealOverlay = useCallback(() => {
@@ -793,62 +800,207 @@ export function LiveTvView({
     revealOverlay();
   }, [revealOverlay]);
 
-  // Body scroll lock & keyboard controls inside fullscreen Live TV player
+  // Focus initial control when opening player, drawers, or restoring after auto-hide
+  useEffect(() => {
+    if (!playerOpen) return;
+    const raf = window.requestAnimationFrame(() => {
+      playButtonRef.current?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [playerOpen]);
+
+  useEffect(() => {
+    if (!playerOpen || !drawerOpen) return;
+    const raf = window.requestAnimationFrame(() => {
+      if (activeDrawerChannelRef.current) {
+        activeDrawerChannelRef.current.focus({ preventScroll: true });
+      } else {
+        drawerCloseBtnRef.current?.focus({ preventScroll: true });
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [playerOpen, drawerOpen]);
+
+  useEffect(() => {
+    if (!playerOpen || !fluxDrawerOpen) return;
+    const raf = window.requestAnimationFrame(() => {
+      fluxFirstBtnRef.current?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [playerOpen, fluxDrawerOpen]);
+
+  useEffect(() => {
+    if (!playerOpen) return;
+    if (!overlayVisible && playing && !streamError && !drawerOpen && !fluxDrawerOpen) {
+      const wrapper = playerWrapperRef.current;
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (wrapper && activeEl && activeEl !== wrapper && wrapper.contains(activeEl)) {
+        wrapper.focus({ preventScroll: true });
+      }
+    }
+  }, [playerOpen, overlayVisible, playing, streamError, drawerOpen, fluxDrawerOpen]);
+
+  // Body scroll lock, Android LiveTV bridge & remote/keyboard controls inside fullscreen Live TV player
   useEffect(() => {
     if (!playerOpen) return;
     document.body.style.overflow = 'hidden';
     window.GrinchAndroid?.setPlayerMode?.(true);
+    window.GrinchAndroid?.setLiveTvOpen?.(true);
     revealOverlay();
 
     const onFs = () => setIsNativeFullscreen(Boolean(document.fullscreenElement));
+    const onNativeZap = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ delta?: number }>).detail;
+      const delta = typeof detail?.delta === 'number' && detail.delta !== 0 ? detail.delta : 1;
+      zapChannel(delta);
+    };
     const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
+      const targetEl = e.target as HTMLElement | null;
+      const tag = targetEl?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
         if (e.key === 'Escape') {
-          setDrawerOpen(false);
+          e.preventDefault();
+          e.stopPropagation();
+          if (drawerOpen) {
+            setDrawerOpen(false);
+            window.requestAnimationFrame(() => drawerBtnRef.current?.focus({ preventScroll: true }));
+          }
         }
         return;
       }
 
       if (e.key === 'Escape') {
-        if (drawerOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (fluxDrawerOpen) {
+          setFluxDrawerOpen(false);
+          window.requestAnimationFrame(() => fluxTriggerRef.current?.focus({ preventScroll: true }));
+        } else if (drawerOpen) {
           setDrawerOpen(false);
+          window.requestAnimationFrame(() => guideTriggerRef.current?.focus({ preventScroll: true }));
         } else if (!document.fullscreenElement) {
           closePlayer();
         }
-      } else if (e.key === 'f' || e.key === 'F') {
-        e.preventDefault();
-        toggleFullscreen();
-      } else if (e.key === ' ') {
-        e.preventDefault();
-        togglePlay();
-      } else if (e.key === 'm' || e.key === 'M') {
-        setMuted((m) => !m);
-        revealOverlay();
-      } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+        return;
+      }
+
+      if (
+        e.key === '+' ||
+        e.key === '=' ||
+        e.key === 'ChannelUp' ||
+        e.key === 'PageUp' ||
+        e.code === 'NumpadAdd' ||
+        e.key === 'Add'
+      ) {
         e.preventDefault();
         zapChannel(1);
-      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+        return;
+      }
+
+      if (
+        e.key === '-' ||
+        e.key === '_' ||
+        e.key === 'ChannelDown' ||
+        e.key === 'PageDown' ||
+        e.code === 'NumpadSubtract' ||
+        e.key === 'Subtract'
+      ) {
         e.preventDefault();
         zapChannel(-1);
-      } else if (e.key === 'l' || e.key === 'L') {
+        return;
+      }
+
+      if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault();
+        toggleFullscreen();
+        return;
+      }
+
+      if (e.key === 'm' || e.key === 'M') {
+        setMuted((m) => !m);
+        revealOverlay();
+        return;
+      }
+
+      if (e.key === 'l' || e.key === 'L') {
         setDrawerOpen((o) => !o);
         revealOverlay();
+        return;
+      }
+
+      const overlayActive =
+        overlayVisible || !playing || Boolean(streamError) || drawerOpen || fluxDrawerOpen;
+
+      if (
+        e.key === 'ArrowUp' ||
+        e.key === 'ArrowDown' ||
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowRight'
+      ) {
+        if (!overlayActive) {
+          e.preventDefault();
+          revealOverlay();
+          window.requestAnimationFrame(() => {
+            playButtonRef.current?.focus({ preventScroll: true });
+          });
+        } else {
+          // Let Android TV WebView D-pad navigate freely across all overlay & drawer buttons
+          revealOverlay();
+        }
+        return;
+      }
+
+      if (e.key === 'Enter' && !overlayActive) {
+        e.preventDefault();
+        revealOverlay();
+        window.requestAnimationFrame(() => {
+          playButtonRef.current?.focus({ preventScroll: true });
+        });
+        return;
+      }
+
+      if (e.key === ' ') {
+        const isInteractiveFocused =
+          tag === 'BUTTON' ||
+          tag === 'A' ||
+          targetEl?.getAttribute('role') === 'button' ||
+          targetEl?.getAttribute('role') === 'menuitemradio';
+        if (!isInteractiveFocused) {
+          e.preventDefault();
+          togglePlay();
+        } else {
+          revealOverlay();
+        }
       }
     };
 
+    window.addEventListener('grinchtv:channel-zap', onNativeZap);
     document.addEventListener('fullscreenchange', onFs);
-    document.addEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
     return () => {
       document.body.style.overflow = '';
       window.GrinchAndroid?.setPlayerMode?.(false);
+      window.GrinchAndroid?.setLiveTvOpen?.(false);
       if (hideTimerRef.current !== null) {
         window.clearTimeout(hideTimerRef.current);
       }
+      window.removeEventListener('grinchtv:channel-zap', onNativeZap);
       document.removeEventListener('fullscreenchange', onFs);
-      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onKey, true);
     };
-  }, [playerOpen, drawerOpen, closePlayer, toggleFullscreen, togglePlay, zapChannel, revealOverlay]);
+  }, [
+    playerOpen,
+    drawerOpen,
+    fluxDrawerOpen,
+    overlayVisible,
+    playing,
+    streamError,
+    closePlayer,
+    toggleFullscreen,
+    togglePlay,
+    zapChannel,
+    revealOverlay,
+  ]);
 
   const handleOpenChannel = (ch: IptvChannel) => {
     hoveringOverlayRef.current = false;
@@ -1056,7 +1208,7 @@ export function LiveTvView({
                     }
                   }}
                   aria-label={`Regarder ${ch.name}`}
-                  className={`rounded-xl border transition-colors flex flex-col justify-between overflow-hidden cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#65c429] ${
+                  className={`rounded-xl border transition-colors flex flex-col justify-between overflow-hidden cursor-pointer select-none ${
                     isSelected
                       ? 'bg-[#131d11] border-[#65c429]/60 hover:border-[#65c429]'
                       : 'bg-[#0f130f] border-[#1f271f] hover:border-[#3d523a] hover:bg-[#131912]'
@@ -1118,7 +1270,7 @@ export function LiveTvView({
                             stop={epg.current.stop}
                             delayMs={chDelayMs}
                             trackClassName="h-1.5 w-full rounded-full bg-[#1d271c] overflow-hidden"
-                            barClassName="h-full w-full origin-left bg-[#65c429] rounded-full will-change-transform"
+                            barClassName="h-full bg-[#65c429] rounded-full"
                             onEnded={() => setNowTick(Date.now())}
                           />
                           {epg.next && (
@@ -1163,7 +1315,11 @@ export function LiveTvView({
         createPortal(
           <div
           ref={playerWrapperRef}
+          tabIndex={-1}
           onMouseMove={revealOverlay}
+          onFocusCapture={() => {
+            if (keepOverlayOpen) revealOverlay();
+          }}
           onMouseLeave={() => {
             hoveringOverlayRef.current = false;
             scheduleHideOverlay();
@@ -1174,7 +1330,7 @@ export function LiveTvView({
               else revealOverlay();
             }
           }}
-          className={`fixed inset-0 z-50 h-full w-full bg-black overflow-hidden select-none ${
+          className={`fixed inset-0 z-50 h-full w-full bg-black overflow-hidden select-none outline-none ${
             keepOverlayOpen ? 'cursor-default' : 'cursor-none'
           }`}
           role="dialog"
@@ -1287,6 +1443,7 @@ export function LiveTvView({
               </button>
 
               <button
+                ref={drawerBtnRef}
                 type="button"
                 onClick={() => setDrawerOpen((o) => !o)}
                 className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl backdrop-blur-md border text-sm font-medium transition-colors ${
@@ -1540,12 +1697,13 @@ export function LiveTvView({
                     type="button"
                     onClick={() => zapChannel(-1)}
                     aria-label="Chaîne précédente"
-                    title="Chaîne précédente (←)"
+                    title="Chaîne précédente (-)"
                     className="h-9 w-9 shrink-0 rounded-xl bg-white/[0.08] text-white hover:bg-white/[0.16] flex items-center justify-center transition-colors"
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
                   <button
+                    ref={playButtonRef}
                     type="button"
                     onClick={togglePlay}
                     aria-label={playing ? 'Pause' : 'Lecture'}
@@ -1562,7 +1720,7 @@ export function LiveTvView({
                     type="button"
                     onClick={() => zapChannel(1)}
                     aria-label="Chaîne suivante"
-                    title="Chaîne suivante (→)"
+                    title="Chaîne suivante (+)"
                     className="h-9 w-9 rounded-xl bg-white/[0.08] text-white hover:bg-white/[0.16] flex items-center justify-center transition-colors"
                   >
                     <ChevronRight className="h-4 w-4" />
@@ -1609,6 +1767,7 @@ export function LiveTvView({
                   {activeStreams.length > 1 && (
                     <div className="relative">
                       <button
+                        ref={fluxTriggerRef}
                         type="button"
                         onClick={() => {
                           setFluxDrawerOpen((o) => !o);
@@ -1654,13 +1813,14 @@ export function LiveTvView({
                             )}
                           </div>
                           <div className="max-h-60 overflow-y-auto space-y-0.5">
-                            {drawerStreams.map((src) => {
+                            {drawerStreams.map((src, listPos) => {
                               const idx = src.origIdx;
                               const isCurrent = idx === safeStreamIndex;
                               const health = getStreamHealthStatus(src.url);
                               return (
                                 <button
                                   key={src.id}
+                                  ref={listPos === 0 ? fluxFirstBtnRef : undefined}
                                   type="button"
                                   role="menuitemradio"
                                   aria-checked={isCurrent}
@@ -1717,6 +1877,7 @@ export function LiveTvView({
                     </div>
                   )}
                   <button
+                    ref={guideTriggerRef}
                     type="button"
                     onClick={() => {
                       setDrawerOpen((o) => !o);
@@ -1746,6 +1907,7 @@ export function LiveTvView({
                     Chaînes ({drawerChannels.length})
                   </h3>
                   <button
+                    ref={drawerCloseBtnRef}
                     type="button"
                     onClick={() => setDrawerOpen(false)}
                     aria-label="Fermer la liste"
@@ -1781,7 +1943,7 @@ export function LiveTvView({
               </div>
 
               <div className="flex-1 overflow-y-auto p-2 space-y-1">
-                {drawerChannels.slice(0, 150).map((ch) => {
+                {drawerChannels.slice(0, 300).map((ch) => {
                   const isActive = ch.id === activeChannel.id;
                   const primaryUrl =
                     ch.streams && ch.streams.length > 0
@@ -1794,6 +1956,7 @@ export function LiveTvView({
                   return (
                     <button
                       key={ch.id}
+                      ref={isActive ? activeDrawerChannelRef : undefined}
                       type="button"
                       onClick={() => {
                         setDrawerSearch('');
@@ -1828,7 +1991,7 @@ export function LiveTvView({
                               stop={chEpg.current.stop}
                               delayMs={chDelayMs}
                               trackClassName="h-1 w-full rounded-full bg-white/10 overflow-hidden"
-                              barClassName="h-full w-full origin-left bg-[#65c429] rounded-full will-change-transform"
+                              barClassName="h-full bg-[#65c429] rounded-full"
                             />
                           </>
                         ) : (

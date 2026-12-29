@@ -33,7 +33,8 @@ val computedVersionCode = resolveBuildProp("GRINCHTV_VERSION_CODE", "").toIntOrN
         val major = parts.getOrElse(0) { 1 }.coerceIn(0, 99)
         val minor = parts.getOrElse(1) { 0 }.coerceIn(0, 99)
         val patch = parts.getOrElse(2) { 0 }.coerceIn(0, 99)
-        (major * 10000 + minor * 100 + patch).coerceAtLeast(1)
+        val build = parts.getOrElse(3) { 0 }.coerceIn(0, 99)
+        (major * 1_000_000 + minor * 10_000 + patch * 100 + build).coerceAtLeast(1)
     }
 
 android {
@@ -73,6 +74,16 @@ android {
                 this.keyPassword = keyPassword
             }
         }
+        val persistentKeystore = rootProject.file("debug.keystore")
+        if (persistentKeystore.exists()) {
+            create("persistentSigning") {
+                storeFile = persistentKeystore
+                storeType = "PKCS12"
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
     }
 
     buildTypes {
@@ -83,10 +94,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = if (hasReleaseSigning) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
+            signingConfig = when {
+                hasReleaseSigning -> signingConfigs.getByName("release")
+                signingConfigs.findByName("persistentSigning") != null ->
+                    signingConfigs.getByName("persistentSigning")
+                else -> signingConfigs.getByName("debug")
             }
         }
         debug {
