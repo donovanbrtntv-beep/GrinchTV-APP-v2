@@ -25,6 +25,14 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+          const distAistudio = path.resolve(distDir, 'assets/aistudio');
+          if (fs.existsSync(distAistudio)) {
+            for (const entry of fs.readdirSync(distAistudio)) {
+              if (/\.(png|jpe?g|webp|gif|bmp)$/i.test(entry)) {
+                fs.rmSync(path.join(distAistudio, entry), {force: true});
+              }
+            }
+          }
         },
       },
     ],

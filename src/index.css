@@ -20,6 +20,7 @@
     color: #f3f5f1;
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    scroll-padding-top: 84px;
     scrollbar-width: none;
     -ms-overflow-style: none;
   }
@@ -50,7 +51,8 @@
     text-wrap: balance;
   }
 
-  :focus-visible {
+  :focus-visible,
+  html.is-tv :focus {
     outline: 2px solid #65c429;
     outline-offset: 2px;
   }

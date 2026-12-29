@@ -18,8 +18,7 @@ import {
 
 const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p';
 export const HEIWASTREAM_HOME_URL = 'https://heiwastream.fr';
-export const GRINCH_LOGO_URL =
-  'https://www.pngarts.com/files/7/Christmas-Grinch-PNG-Transparent-Image.png';
+export const GRINCH_LOGO_URL = '/grinch-logo.png';
 export const HERO_FALLBACK_IMAGE = '/src/assets/images/hero_cinema_fallback_1798296264778.jpg';
 
 export function getPosterUrl(path: string | null | undefined, size: 'w342' | 'w500' | 'w780' = 'w500'): string | null {

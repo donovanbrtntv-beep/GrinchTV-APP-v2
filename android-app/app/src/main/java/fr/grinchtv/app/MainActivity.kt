@@ -1,163 +1,419 @@
 package fr.grinchtv.app
 
+import android.annotation.SuppressLint
 import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.lifecycle.viewmodel.compose.viewModel
-import fr.grinchtv.app.data.MediaItem
-import fr.grinchtv.app.data.PlayerSource
-import fr.grinchtv.app.ui.GrinchColors
-import fr.grinchtv.app.ui.GrinchTheme
-import fr.grinchtv.app.ui.GrinchViewModel
-import fr.grinchtv.app.ui.HomeScreen
-import fr.grinchtv.app.ui.MediaDetailScreen
-import fr.grinchtv.app.ui.NavTab
-import fr.grinchtv.app.ui.PrivateRequestDialog
-import fr.grinchtv.app.ui.SearchScreen
-import fr.grinchtv.app.ui.SettingsScreen
-import fr.grinchtv.app.ui.TopNavBar
-import fr.grinchtv.app.ui.WatchlistScreen
+import androidx.activity.OnBackPressedCallback
+import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import java.io.ByteArrayInputStream
+import java.io.File
 
 class MainActivity : ComponentActivity() {
+
+    private lateinit var rootContainer: FrameLayout
+    private lateinit var webView: WebView
+    private lateinit var fullscreenContainer: FrameLayout
+
+    private lateinit var updater: AppUpdater
+    private lateinit var server: LocalHttpServer
+
+    private var customView: View? = null
+    private var customViewCallback: WebChromeClient.CustomViewCallback? = null
+    private var isTvDevice: Boolean = false
+    private var pendingApkFile: File? = null
+    private var lastBackPressMs: Long = 0L
+
+    private val adDomainRegex = Regex(
+        "(?:pgo99\\.com|autorepairworcester\\.com|tawk\\.to|googletagmanager\\.com|doubleclick\\.net|googlesyndication\\.com|adsterra|popads|popcash|monetag|propellerads|hilltopads|galaksion|rollerads|richads|clickadu|exoclick|juicyads|trafficjunky|ero-advertising|revcontent|mgid|al5sm|acscdn|tsyndicate|magsrv|outbrain|taboola|fozekikikiminu|essencereferencetummy|plausible\\.io|blinkflux\\.lol/go)",
+        RegexOption.IGNORE_CASE
+    )
+
+    inner class AndroidBridge {
+        @JavascriptInterface
+        fun isAndroid(): Boolean = true
+
+        @JavascriptInterface
+        fun isTv(): Boolean = isTvDevice
+
+        @JavascriptInterface
+        fun checkForUpdates() {
+            updater.startCheck()
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         val uiModeManager = getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
-        val isTv = uiModeManager?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+        isTvDevice = uiModeManager?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
+            packageManager.hasSystemFeature("android.software.leanback") ||
+            packageManager.hasSystemFeature("amazon.hardware.fire_tv")
 
-        setContent {
-            GrinchTheme {
-                val vm: GrinchViewModel = viewModel()
-                val state by vm.state.collectAsState()
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = Color.parseColor("#070907")
+        window.navigationBarColor = Color.parseColor("#070907")
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
 
-                BackHandler(enabled = state.requestTarget != null || state.selectedDetails != null || state.tab != NavTab.HOME) {
-                    when {
-                        state.requestTarget != null -> vm.closeRequestDialog()
-                        state.selectedDetails != null -> vm.closeDetails()
-                        state.tab != NavTab.HOME -> vm.selectTab(NavTab.HOME)
-                    }
+        updater = AppUpdater(applicationContext) { apkFile ->
+            runOnUiThread { promptApkInstall(apkFile) }
+        }
+        server = LocalHttpServer(applicationContext, updater)
+        updater.startCheck()
+
+        rootContainer = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#070907"))
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        webView = WebView(this).apply {
+            setBackgroundColor(Color.parseColor("#070907"))
+            isFocusable = true
+            isFocusableInTouchMode = true
+            overScrollMode = View.OVER_SCROLL_NEVER
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        fullscreenContainer = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            visibility = View.GONE
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        rootContainer.addView(webView)
+        rootContainer.addView(fullscreenContainer)
+        setContentView(rootContainer)
+
+        if (isTvDevice) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            applySystemBars(fullscreen = true)
+        } else {
+            ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
+                if (customView == null) {
+                    val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+                    view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                } else {
+                    view.setPadding(0, 0, 0, 0)
                 }
+                insets
+            }
+        }
 
-                val launchPlayer: (MediaItem, Int, Int, PlayerSource) -> Unit = { item, s, e, src ->
-                    vm.recordPlay(item, s, e)
-                    startActivity(
-                        Intent(this@MainActivity, PlayerActivity::class.java).apply {
-                            putExtra(PlayerActivity.EXTRA_TYPE, item.type)
-                            putExtra(PlayerActivity.EXTRA_ID, item.id)
-                            putExtra(PlayerActivity.EXTRA_SEASON, s)
-                            putExtra(PlayerActivity.EXTRA_EPISODE, e)
-                            putExtra(PlayerActivity.EXTRA_TITLE, item.title)
-                            putExtra(PlayerActivity.EXTRA_SOURCE, src.id)
-                        }
+        configureWebView()
+        registerBackHandler()
+
+        webView.loadUrl("${server.baseUrl}/")
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun configureWebView() {
+        if (BuildConfig.DEBUG) {
+            WebView.setWebContentsDebuggingEnabled(true)
+        }
+
+        CookieManager.getInstance().apply {
+            setAcceptCookie(true)
+            setAcceptThirdPartyCookies(webView, true)
+        }
+
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            allowFileAccess = false
+            allowContentAccess = true
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            setSupportMultipleWindows(true)
+            javaScriptCanOpenWindowsAutomatically = false
+            textZoom = 100
+            cacheMode = WebSettings.LOAD_DEFAULT
+            userAgentString = if (isTvDevice) {
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            } else {
+                "Mozilla/5.0 (Linux; Android ${Build.VERSION.RELEASE}; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+            }
+        }
+
+        webView.addJavascriptInterface(AndroidBridge(), "GrinchAndroid")
+
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView,
+                request: WebResourceRequest
+            ): WebResourceResponse? {
+                val urlStr = request.url.toString()
+                val host = request.url.host?.lowercase().orEmpty()
+                if (host == "127.0.0.1" || host == "localhost") {
+                    return null
+                }
+                if (adDomainRegex.containsMatchIn(urlStr)) {
+                    return WebResourceResponse(
+                        "text/plain",
+                        "utf-8",
+                        200,
+                        "OK",
+                        mapOf("Cache-Control" to "no-store"),
+                        ByteArrayInputStream(ByteArray(0))
                     )
                 }
+                return null
+            }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(GrinchColors.Background)
-                ) {
-                    val details = state.selectedDetails
-                    if (details != null) {
-                        MediaDetailScreen(
-                            details = details,
-                            state = state,
-                            isTv = isTv,
-                            isAiredFr = { air, countries -> vm.repo.isEpisodeAiredInFrance(air, countries) },
-                            onBack = vm::closeDetails,
-                            onPlay = launchPlayer,
-                            onToggleWatchlist = vm::toggleWatchlist,
-                            onSelectSeason = vm::loadSeason,
-                            onToggleEpisodeWatched = vm::toggleWatchedEpisode,
-                            onOpenMissingEpisodes = vm::openMissingEpisodesRequest,
-                            onRequestMedia = { item, frDate ->
-                                vm.openMediaRequest(item, frDate)
-                            },
-                            onOpenRelated = { vm.openItem(it) },
-                            onEnsureStatus = { vm.ensureStatus(it) }
-                        )
-                    } else {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            TopNavBar(
-                                currentTab = state.tab,
-                                isTv = isTv,
-                                hasUpdate = state.updateInfo != null,
-                                onSelectTab = vm::selectTab
-                            )
-                            Box(modifier = Modifier.weight(1f)) {
-                                when (state.tab) {
-                                    NavTab.HOME -> HomeScreen(
-                                        state = state,
-                                        isTv = isTv,
-                                        onEnsureStatus = { vm.ensureStatus(it) },
-                                        onOpenItem = { vm.openItem(it) },
-                                        onRemoveHistory = vm::removeHistory,
-                                        onRefresh = vm::refreshHome,
-                                        onGoSettings = { vm.selectTab(NavTab.SETTINGS) }
-                                    )
-                                    NavTab.SEARCH -> SearchScreen(
-                                        state = state,
-                                        isTv = isTv,
-                                        onQueryChange = vm::onSearchQueryChange,
-                                        onEnsureStatus = { vm.ensureStatus(it) },
-                                        onOpenItem = { vm.openItem(it) }
-                                    )
-                                    NavTab.WATCHLIST -> WatchlistScreen(
-                                        state = state,
-                                        isTv = isTv,
-                                        onEnsureStatus = { vm.ensureStatus(it) },
-                                        onOpenItem = { vm.openItem(it) }
-                                    )
-                                    NavTab.SETTINGS -> SettingsScreen(
-                                        state = state,
-                                        isTv = isTv,
-                                        onSaveSettings = vm::saveSettings,
-                                        onCheckUpdate = { vm.checkUpdates(silent = false) },
-                                        onDownloadUpdate = vm::downloadAndInstallUpdate
-                                    )
-                                }
-                            }
-                        }
-                    }
+            override fun shouldOverrideUrlLoading(
+                view: WebView,
+                request: WebResourceRequest
+            ): Boolean {
+                val uri = request.url
+                val scheme = uri.scheme?.lowercase().orEmpty()
+                if (scheme != "http" && scheme != "https") {
+                    return true
+                }
+                val urlStr = uri.toString()
+                if (adDomainRegex.containsMatchIn(urlStr)) {
+                    return true
+                }
+                if (request.isForMainFrame) {
+                    // Never allow external redirects to hijack the main app container
+                    val isLocal = uri.host == "127.0.0.1" && uri.port == server.port
+                    return !isLocal
+                }
+                return false
+            }
 
-                    if (state.loadingDetails) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(GrinchColors.Background.copy(alpha = 0.72f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(color = GrinchColors.Green)
-                        }
-                    }
-
-                    state.requestTarget?.let { reqTarget ->
-                        PrivateRequestDialog(
-                            target = reqTarget,
-                            sending = state.requestSending,
-                            feedback = state.requestFeedback,
-                            onSubmit = { eps, note -> vm.submitRequest(reqTarget, eps, note) },
-                            onOpenDetailsAnyway = if (reqTarget.season == null) {
-                                { vm.openItem(reqTarget.item, bypassUnavailablePrompt = true) }
-                            } else null,
-                            onDismiss = vm::closeRequestDialog
-                        )
-                    }
+            override fun onPageFinished(view: WebView, url: String?) {
+                super.onPageFinished(view, url)
+                if (url != null && url.startsWith(server.baseUrl)) {
+                    injectAndroidEnhancements(view)
                 }
             }
         }
+
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: android.os.Message?
+            ): Boolean {
+                // Strictly block popup windows / target=_blank tabs from player embeds
+                return false
+            }
+
+            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                if (view == null) return
+                if (customView != null) {
+                    callback?.onCustomViewHidden()
+                    return
+                }
+                customView = view
+                customViewCallback = callback
+                fullscreenContainer.removeAllViews()
+                fullscreenContainer.addView(
+                    view,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+                fullscreenContainer.visibility = View.VISIBLE
+                webView.visibility = View.GONE
+                applySystemBars(fullscreen = true)
+            }
+
+            override fun onHideCustomView() {
+                exitCustomFullscreen()
+            }
+        }
+    }
+
+    private fun injectAndroidEnhancements(view: WebView) {
+        val tvFlag = if (isTvDevice) "true" else "false"
+        val js = """
+            (function() {
+              if (window.__grinchtv_android_init) return;
+              window.__grinchtv_android_init = true;
+              if ($tvFlag) {
+                document.documentElement.classList.add('is-tv');
+                document.addEventListener('focusin', function(ev) {
+                  var t = ev.target;
+                  if (t && typeof t.scrollIntoView === 'function') {
+                    try {
+                      t.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+                    } catch (e) {
+                      t.scrollIntoView(false);
+                    }
+                  }
+                }, true);
+              }
+            })();
+        """.trimIndent()
+        view.evaluateJavascript(js, null)
+    }
+
+    private fun exitCustomFullscreen() {
+        val view = customView ?: return
+        fullscreenContainer.removeView(view)
+        fullscreenContainer.visibility = View.GONE
+        webView.visibility = View.VISIBLE
+        customView = null
+        customViewCallback?.onCustomViewHidden()
+        customViewCallback = null
+        if (!isTvDevice) {
+            applySystemBars(fullscreen = false)
+        }
+    }
+
+    private fun applySystemBars(fullscreen: Boolean) {
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        if (fullscreen) {
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    private fun registerBackHandler() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (customView != null) {
+                    exitCustomFullscreen()
+                    return
+                }
+                val js = """
+                    (function() {
+                      var hasOverlay = !!document.querySelector('[role="dialog"], .grinch-intro-veil');
+                      if (hasOverlay) {
+                        var ev = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true });
+                        document.dispatchEvent(ev);
+                        window.dispatchEvent(ev);
+                        return 'closed';
+                      }
+                      return 'none';
+                    })();
+                """.trimIndent()
+                webView.evaluateJavascript(js) { result ->
+                    if (result != null && result.contains("closed")) {
+                        return@evaluateJavascript
+                    }
+                    if (webView.canGoBack()) {
+                        webView.goBack()
+                        return@evaluateJavascript
+                    }
+                    val now = System.currentTimeMillis()
+                    if (now - lastBackPressMs < 2200L) {
+                        finish()
+                    } else {
+                        lastBackPressMs = now
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Appuyez encore une fois sur Retour pour quitter GrinchTV",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+        })
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER) {
+            if (event.action == KeyEvent.ACTION_DOWN && !webView.hasFocus() && customView == null) {
+                webView.requestFocus()
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun promptApkInstall(apkFile: File) {
+        if (!apkFile.exists()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            pendingApkFile = apkFile
+            Toast.makeText(
+                this,
+                "Autorisez GrinchTV à installer la mise à jour, puis revenez en arrière.",
+                Toast.LENGTH_LONG
+            ).show()
+            val intent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:$packageName")
+            )
+            runCatching { startActivity(intent) }
+            return
+        }
+        pendingApkFile = null
+        val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", apkFile)
+        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(installIntent) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        webView.onResume()
+        val pending = pendingApkFile
+        if (pending != null &&
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls())
+        ) {
+            promptApkInstall(pending)
+        }
+    }
+
+    override fun onPause() {
+        webView.onPause()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        exitCustomFullscreen()
+        runCatching { server.stop() }
+        runCatching { webView.destroy() }
+        super.onDestroy()
     }
 }

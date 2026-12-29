@@ -1,12 +1,4 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path
-        android:fillColor="#65C429"
-        android:pathData="M54,24 C37.4,24 24,37.4 24,54 C24,70.6 37.4,84 54,84 C70.6,84 84,70.6 84,54 L73,54 C73,64.5 64.5,73 54,73 C43.5,73 35,64.5 35,54 C35,43.5 43.5,35 54,35 C60.2,35 65.7,37.9 69.2,42.5 L77.5,35.3 C72.1,28.4 63.6,24 54,24 Z" />
-    <path
-        android:fillColor="#74D338"
-        android:pathData="M49,43 L68,54 L49,65 Z" />
-</vector>
+<?xml version="1.0" encoding="utf-8"?>
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/grinch_logo"
+    android:inset="20dp" />

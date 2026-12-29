@@ -9,3 +9,8 @@ coverage/
 .env*
 !.env.example
 rust-desktop/target/
+public/assets/aistudio/*.png
+public/assets/aistudio/*.jpg
+public/assets/aistudio/*.jpeg
+public/assets/aistudio/*.webp
+public/assets/aistudio/*.gif

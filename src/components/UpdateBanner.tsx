@@ -170,7 +170,9 @@ export function UpdateBanner() {
               </p>
               <p className="text-[11px] text-[#9aa899]">
                 {isApplying
-                  ? 'Redémarrage automatique dans quelques secondes...'
+                  ? (typeof window !== 'undefined' && 'GrinchAndroid' in window
+                      ? 'Ouverture de l’installateur Android...'
+                      : 'Redémarrage automatique dans quelques secondes...')
                   : `${status.currentTag} → ${status.latestTag || 'nouvelle version'}`}
               </p>
             </div>

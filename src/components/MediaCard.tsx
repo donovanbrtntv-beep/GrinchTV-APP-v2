@@ -94,13 +94,13 @@ export function MediaCard({
   return (
     <article className="group flex flex-col gap-2.5 w-full min-w-0">
       <div
-        className="relative aspect-[2/3] w-full overflow-hidden rounded-lg bg-[#121712] border border-[#1f271f] transition-transform duration-200 ease-out group-hover:-translate-y-1"
+        className="relative aspect-[2/3] w-full overflow-hidden rounded-lg bg-[#121712] border border-[#1f271f] transition-transform duration-200 ease-out group-hover:-translate-y-1 group-focus-within:-translate-y-1 group-focus-within:ring-2 group-focus-within:ring-[#65c429] group-focus-within:border-[#65c429]"
         title={ribbonTooltip}
       >
         <button
           type="button"
           onClick={() => onSelect(type, item.id)}
-          className="block h-full w-full text-left focus-visible:outline-none"
+          className="block h-full w-full text-left focus:outline-none focus-visible:outline-none"
           aria-label={`Ouvrir ${title}`}
         >
           {posterUrl ? (
