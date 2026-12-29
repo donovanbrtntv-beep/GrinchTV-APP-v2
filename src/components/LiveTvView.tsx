@@ -1021,7 +1021,7 @@ export function LiveTvView({
   };
 
   const keepOverlayOpen =
-    overlayVisible || !playing || Boolean(streamError) || drawerOpen || fluxDrawerOpen;
+    overlayVisible || drawerOpen || fluxDrawerOpen;
 
   const onOverlayEnter = () => {
     hoveringOverlayRef.current = true;
