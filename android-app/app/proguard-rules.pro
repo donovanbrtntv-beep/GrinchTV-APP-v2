@@ -1,0 +1,5 @@
+-keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
+-keepclassmembers class fr.grinchtv.app.data.** { *; }
+-keep class kotlinx.serialization.** { *; }
+-dontwarn okhttp3.**
+-dontwarn okio.**

@@ -1,0 +1,255 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private session profile storing username and bounded TV channel favorites.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this session.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "description": "Display username chosen by the user.",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_.-]+$"
+        },
+        "tvFavorites": {
+          "type": "array",
+          "description": "Bounded list of favorite IPTV channel IDs (max 200)."
+        },
+        "streamBaseUrl": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional cloud-synced base URL for the streaming player."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when session profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update."
+        }
+      },
+      "required": ["ownerId", "username", "tvFavorites", "createdAt", "updatedAt"]
+    },
+    "WatchlistEntry": {
+      "title": "WatchlistEntry",
+      "description": "A movie or series saved to a user's personal watchlist.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this entry.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "integer",
+          "description": "TMDB numeric media ID."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["movie", "tv"],
+          "description": "Media type."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Display title."
+        },
+        "poster_path": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "TMDB poster path or empty string."
+        },
+        "backdrop_path": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "TMDB backdrop path or empty string."
+        },
+        "vote_average": {
+          "type": "number",
+          "description": "TMDB rating between 0 and 10."
+        },
+        "release_year": {
+          "type": "string",
+          "maxLength": 10,
+          "description": "Four-digit release year or empty string."
+        },
+        "addedAt": {
+          "type": "integer",
+          "description": "Client epoch milliseconds for ordering."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last write."
+        }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "type",
+        "title",
+        "poster_path",
+        "backdrop_path",
+        "vote_average",
+        "release_year",
+        "addedAt",
+        "updatedAt"
+      ]
+    },
+    "WatchHistoryEntry": {
+      "title": "WatchHistoryEntry",
+      "description": "Playback history entry with exact season, episode, and minute resume position.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this entry.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "integer",
+          "description": "TMDB numeric media ID."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["movie", "tv"],
+          "description": "Media type."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Display title."
+        },
+        "poster_path": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "TMDB poster path or empty string."
+        },
+        "backdrop_path": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "TMDB backdrop path or empty string."
+        },
+        "release_year": {
+          "type": "string",
+          "maxLength": 10,
+          "description": "Four-digit release year or empty string."
+        },
+        "season": {
+          "type": "integer",
+          "description": "Current season number for series/animes (0 for movies)."
+        },
+        "episode": {
+          "type": "integer",
+          "description": "Current episode number for series/animes (0 for movies)."
+        },
+        "progressMinutes": {
+          "type": "integer",
+          "description": "Playback resume minute (0 to 600)."
+        },
+        "lang": {
+          "type": "string",
+          "enum": ["vf", "vostfr"],
+          "description": "Preferred audio language."
+        },
+        "isAnime": {
+          "type": "boolean",
+          "description": "Whether the title is classified as an anime."
+        },
+        "updatedAtMs": {
+          "type": "integer",
+          "description": "Client epoch milliseconds for descending ordering."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when entry was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last progress update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "type",
+        "title",
+        "poster_path",
+        "backdrop_path",
+        "release_year",
+        "season",
+        "episode",
+        "progressMinutes",
+        "lang",
+        "isAnime",
+        "updatedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WatchedSeriesEntry": {
+      "title": "WatchedSeriesEntry",
+      "description": "Per-series list of watched episode keys (e.g. '1x4') synced across devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tvId": {
+          "type": "integer",
+          "description": "TMDB numeric TV series ID."
+        },
+        "episodes": {
+          "type": "array",
+          "description": "List of watched episode keys formatted as '<season>x<episode>' (max 3000)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update."
+        }
+      },
+      "required": ["ownerId", "tvId", "episodes", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private session profile document keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/watchlist/{itemId}": {
+      "schema": { "$ref": "#/entities/WatchlistEntry" },
+      "description": "Saved watchlist items scoped to the owning user session."
+    },
+    "/users/{userId}/history/{itemId}": {
+      "schema": { "$ref": "#/entities/WatchHistoryEntry" },
+      "description": "Watch history and resume timestamps scoped to the owning user session."
+    },
+    "/users/{userId}/progress/{itemId}": {
+      "schema": { "$ref": "#/entities/WatchedSeriesEntry" },
+      "description": "Watched episode checklists scoped to the owning user session."
+    }
+  }
+}

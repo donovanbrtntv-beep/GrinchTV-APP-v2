@@ -1,0 +1,35 @@
+[package]
+name = "grinchtv-desktop"
+version = "1.0.0"
+edition = "2021"
+build = "build.rs"
+
+[[bin]]
+name = "GrinchTV-App"
+path = "src/main.rs"
+
+[dependencies]
+tao = "0.30"
+wry = "0.47"
+tiny_http = "0.12"
+ureq = { version = "2", features = ["gzip"] }
+flate2 = "1"
+rust-embed = "8"
+url = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[target.'cfg(windows)'.build-dependencies]
+winres = "0.1"
+
+[package.metadata.winres]
+OriginalFilename = "GrinchTV-App.exe"
+ProductName = "GrinchTV"
+FileDescription = "GrinchTV Desktop"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

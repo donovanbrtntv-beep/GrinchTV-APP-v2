@@ -1,0 +1,6 @@
+{
+  "name": "GrinchTV",
+  "description": "Catalogue cinéma et séries TMDB avec lecteur intégré et chaînes TV en direct (IPTV M3U & EPG).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

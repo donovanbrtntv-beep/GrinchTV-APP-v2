@@ -1,0 +1,292 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isValidOptionalPath(val) {
+      return val is string && val.size() <= 300;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['ownerId', 'username', 'tvFavorites', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'username', 'tvFavorites', 'streamBaseUrl', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.username is string
+        && data.username.size() >= 2
+        && data.username.size() <= 32
+        && data.username.matches('^[a-zA-Z0-9_.-]+$')
+        && data.tvFavorites is list
+        && data.tvFavorites.size() <= 200
+        && (data.tvFavorites.size() == 0 || (data.tvFavorites[0] is string && data.tvFavorites[0].size() >= 1 && data.tvFavorites[0].size() <= 128))
+        && (!('streamBaseUrl' in data) || (data.streamBaseUrl is string && data.streamBaseUrl.size() <= 300))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWatchedSeriesEntry(data, itemId) {
+      return data.keys().hasAll(['ownerId', 'tvId', 'episodes', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'tvId', 'episodes', 'updatedAt'])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.tvId is int
+        && data.tvId > 0
+        && itemId == 'tv_' + string(data.tvId)
+        && data.episodes is list
+        && data.episodes.size() <= 3000
+        && (data.episodes.size() == 0 || (data.episodes[0] is string && data.episodes[0].size() >= 3 && data.episodes[0].size() <= 16))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWatchlistEntry(data, itemId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'id',
+          'type',
+          'title',
+          'poster_path',
+          'backdrop_path',
+          'vote_average',
+          'release_year',
+          'addedAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'id',
+          'type',
+          'title',
+          'poster_path',
+          'backdrop_path',
+          'vote_average',
+          'release_year',
+          'addedAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.id is int
+        && data.id > 0
+        && data.type is string
+        && (data.type == 'movie' || data.type == 'tv')
+        && itemId == data.type + '_' + string(data.id)
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 300
+        && isValidOptionalPath(data.poster_path)
+        && isValidOptionalPath(data.backdrop_path)
+        && (data.vote_average is int || data.vote_average is float)
+        && data.vote_average >= 0
+        && data.vote_average <= 10
+        && data.release_year is string
+        && data.release_year.size() <= 10
+        && data.addedAt is int
+        && data.addedAt >= 0
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWatchHistoryEntry(data, itemId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'id',
+          'type',
+          'title',
+          'poster_path',
+          'backdrop_path',
+          'release_year',
+          'season',
+          'episode',
+          'progressMinutes',
+          'lang',
+          'isAnime',
+          'updatedAtMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'id',
+          'type',
+          'title',
+          'poster_path',
+          'backdrop_path',
+          'release_year',
+          'season',
+          'episode',
+          'progressMinutes',
+          'lang',
+          'isAnime',
+          'updatedAtMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.id is int
+        && data.id > 0
+        && data.type is string
+        && (data.type == 'movie' || data.type == 'tv')
+        && itemId == data.type + '_' + string(data.id)
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 300
+        && isValidOptionalPath(data.poster_path)
+        && isValidOptionalPath(data.backdrop_path)
+        && data.release_year is string
+        && data.release_year.size() <= 10
+        && data.season is int
+        && data.season >= 0
+        && data.season <= 5000
+        && data.episode is int
+        && data.episode >= 0
+        && data.episode <= 5000
+        && data.progressMinutes is int
+        && data.progressMinutes >= 0
+        && data.progressMinutes <= 600
+        && data.lang is string
+        && (data.lang == 'vf' || data.lang == 'vostfr')
+        && data.isAnime is bool
+        && data.updatedAtMs is int
+        && data.updatedAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'tvFavorites', 'streamBaseUrl', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /watchlist/{itemId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(itemId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isValidWatchlistEntry(incoming(), itemId)
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isValidWatchlistEntry(incoming(), itemId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().type == existing().type
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'poster_path',
+            'backdrop_path',
+            'vote_average',
+            'release_year',
+            'addedAt',
+            'updatedAt'
+          ])
+          && parentUserExists(userId);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(itemId);
+      }
+
+      match /history/{itemId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(itemId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isValidWatchHistoryEntry(incoming(), itemId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isValidWatchHistoryEntry(incoming(), itemId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().type == existing().type
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'poster_path',
+            'backdrop_path',
+            'release_year',
+            'season',
+            'episode',
+            'progressMinutes',
+            'lang',
+            'isAnime',
+            'updatedAtMs',
+            'updatedAt'
+          ])
+          && parentUserExists(userId);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(itemId);
+      }
+
+      match /progress/{itemId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(itemId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isValidWatchedSeriesEntry(incoming(), itemId)
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isValidWatchedSeriesEntry(incoming(), itemId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().tvId == existing().tvId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['episodes', 'updatedAt'])
+          && parentUserExists(userId);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(itemId);
+      }
+    }
+  }
+}

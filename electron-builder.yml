@@ -1,0 +1,16 @@
+appId: tv.grinchtv.desktop
+productName: GrinchTV
+directories:
+  output: release
+  buildResources: electron
+files:
+  - dist/**/*
+  - electron/**/*
+  - package.json
+win:
+  icon: electron/icon.ico
+  target:
+    - target: portable
+      arch:
+        - x64
+  artifactName: GrinchTV-App.exe
