@@ -3,6 +3,7 @@ import java.util.Properties
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
@@ -49,20 +50,27 @@ android {
         versionName = appVersionName
 
         buildConfigField("String", "TMDB_API_KEY", "\"${escapeBuildConfig(resolveBuildProp("TMDB_API_KEY"))}\"")
-        buildConfigField("String", "BLINKFLUX_API_KEY", "\"${escapeBuildConfig(resolveBuildProp("BLINKFLUX_API_KEY"))}\"")
+        buildConfigField("String", "BLINKFLUX_API_KEY", "\"${escapeBuildConfig(resolveBuildProp("BLINKFLUX_API_KEY", "ff_5ae9661d6220e612a00645cb2889d6da5231504cbb68cc32214030b1a783e8e3"))}\"")
         buildConfigField("String", "DISCORD_WEBHOOK_URL", "\"${escapeBuildConfig(resolveBuildProp("DISCORD_WEBHOOK_URL"))}\"")
+        buildConfigField("String", "FIREBASE_API_KEY", "\"${escapeBuildConfig(resolveBuildProp("FIREBASE_API_KEY", "AIzaSyBNvAKOGKrP1yLktfcZ2IemUa3r8tFoD20"))}\"")
+        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${escapeBuildConfig(resolveBuildProp("FIREBASE_PROJECT_ID", "gen-lang-client-0432152953"))}\"")
+        buildConfigField("String", "FIREBASE_DB_ID", "\"${escapeBuildConfig(resolveBuildProp("FIREBASE_DB_ID", "ai-studio-grinchtv-1b3d06ab-2c49-4111-987e-bc268ea14344"))}\"")
         buildConfigField("String", "GITHUB_OWNER", "\"donovanbrtntv-beep\"")
         buildConfigField("String", "GITHUB_REPO", "\"GrinchTV-APP-v2\"")
+
+        vectorDrawables {
+            useSupportLibrary = true
+        }
     }
 
     val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
     val keystorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-    val keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-    val keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+    val keyAliasEnv = System.getenv("ANDROID_KEY_ALIAS")
+    val keyPasswordEnv = System.getenv("ANDROID_KEY_PASSWORD")
     val hasReleaseSigning = !keystorePath.isNullOrBlank() &&
         !keystorePassword.isNullOrBlank() &&
-        !keyAlias.isNullOrBlank() &&
-        !keyPassword.isNullOrBlank() &&
+        !keyAliasEnv.isNullOrBlank() &&
+        !keyPasswordEnv.isNullOrBlank() &&
         file(keystorePath).exists()
 
     signingConfigs {
@@ -70,8 +78,8 @@ android {
             create("release") {
                 storeFile = file(keystorePath!!)
                 storePassword = keystorePassword
-                this.keyAlias = keyAlias
-                this.keyPassword = keyPassword
+                this.keyAlias = keyAliasEnv
+                this.keyPassword = keyPasswordEnv
             }
         }
         val persistentKeystore = rootProject.file("debug.keystore")
@@ -117,10 +125,11 @@ android {
 
     buildFeatures {
         buildConfig = true
+        compose = true
     }
 
     androidResources {
-        noCompress += listOf("mp3", "woff2", "png", "jpg", "webp")
+        noCompress += listOf("mp3", "woff2", "png", "jpg", "webp", "m3u")
     }
 
     packaging {
@@ -136,7 +145,30 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.activity:activity-ktx:1.9.2")
+    implementation("androidx.activity:activity-compose:1.9.2")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
+
+    val composeBom = platform("androidx.compose:compose-bom:2024.09.02")
+    implementation(composeBom)
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+
+    // Native hardware-accelerated Live TV / HLS video player (Media3 ExoPlayer)
+    val media3Version = "1.4.1"
+    implementation("androidx.media3:media3-exoplayer:$media3Version")
+    implementation("androidx.media3:media3-exoplayer-hls:$media3Version")
+    implementation("androidx.media3:media3-ui:$media3Version")
+    implementation("androidx.media3:media3-datasource-okhttp:$media3Version")
+
+    // Fast native image loading & caching
+    implementation("io.coil-kt:coil-compose:2.7.0")
+
+    // Networking, JSON, Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
