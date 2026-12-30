@@ -1394,6 +1394,101 @@ const handleMoviezStreamRelay = async (req: Request, res: Response) => {
 app.post('/api/moviez/stream', express.json({ limit: '32kb' }), handleMoviezStreamRelay);
 app.post('/api/v2/stream', express.json({ limit: '32kb' }), handleMoviezStreamRelay);
 
+app.get('/api/nyxora/availability', async (req: Request, res: Response) => {
+  const type = typeof req.query.type === 'string' ? req.query.type.trim() : 'movie';
+  const id = typeof req.query.id === 'string' ? req.query.id.trim() : '';
+  const season = typeof req.query.season === 'string' ? req.query.season.trim() : '1';
+  const episode = typeof req.query.episode === 'string' ? req.query.episode.trim() : '1';
+
+  if ((type !== 'movie' && type !== 'tv') || !id) {
+    res.json({ available: false });
+    return;
+  }
+
+  const upstreamUrl = type === 'movie'
+    ? `https://api.nyxora.tv/movie/${id}`
+    : `https://api.nyxora.tv/tv/${id}/${season}/${episode}`;
+
+  try {
+    const { response } = await safeFetch(upstreamUrl, {
+      Accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      Referer: 'https://api.nyxora.tv/',
+    }, 8000);
+    const bodyBuf = await readBodyWithLimit(response, 1024 * 1024);
+    const text = bodyBuf.toString('utf-8');
+    const available = response.ok && (text.includes('video') || text.includes('player') || text.includes('src=') || text.length > 500);
+    res.json({ available });
+  } catch {
+    res.json({ available: false });
+  }
+});
+
+function buildNyxoraShieldScript(virtualPath: string): string {
+  return `<script>(function(){
+try{window.open=function(){return null;};var N=function(){};N.permission='denied';N.requestPermission=function(){return Promise.resolve('denied');};Object.defineProperty(window,'Notification',{value:N,writable:false,configurable:false});}catch(e){}
+var A=['api.nyxora.tv','nyxora.tv','cdn.jsdelivr.net','www.gstatic.com','image.tmdb.org'];
+try{if(location.hostname)A.push(location.hostname.toLowerCase());}catch(e){}
+var R=/(?:popads|adsterra|monetag|acscdn|propellerads|popcash)/i;
+function ok(u){if(!u)return true;try{var s=String(u);if(s.indexOf('data:')===0||s.indexOf('blob:')===0)return true;var h=new URL(s,document.baseURI||location.href).hostname.toLowerCase();return A.some(function(a){return h===a||h.endsWith('.'+a);});}catch(e){return false;}}
+function blk(n){if(!n||!n.tagName)return false;var t=n.tagName.toUpperCase();if(t==='SCRIPT'){var s=String(n.src||'');if(s&&(!ok(s)||R.test(s)))return true;if(!s&&n.textContent&&R.test(n.textContent))return true;}if(t==='IFRAME'||t==='OBJECT'||t==='EMBED'){var i=String(n.src||'');if(!i||!ok(i))return true;}return false;}
+try{var oa=Node.prototype.appendChild;Node.prototype.appendChild=function(n){return blk(n)?n:oa.apply(this,arguments);};var oi=Node.prototype.insertBefore;Node.prototype.insertBefore=function(n){return blk(n)?n:oi.apply(this,arguments);};}catch(e){}
+setInterval(function(){try{var els=document.querySelectorAll('body > *');for(var i=0;i<els.length;i++){var e=els[i];if(!e||e.tagName==='SCRIPT'||e.tagName==='STYLE'||e.tagName==='LINK')continue;if(e.querySelector&&e.querySelector('video'))continue;var cs=getComputedStyle(e);if(cs.position==='fixed'||cs.position==='sticky'||parseInt(cs.zIndex||'0',10)>=1000||e.tagName==='IFRAME'||e.tagName==='INS')e.remove();}}catch(e){}},500);
+})();</script>`;
+}
+
+function sanitizeNyxoraHtml(html: string, virtualPath: string): string {
+  let cleaned = html.replace(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi, (block, attrs: string, body: string) => {
+    if (body.includes('player') || body.includes('video') || body.includes('hls')) return block;
+    const srcMatch = attrs.match(/\bsrc\s*=\s*["']([^"']+)["']/i);
+    if (srcMatch && !/(?:popads|adsterra|monetag)/i.test(srcMatch[1])) return block;
+    return '';
+  });
+  cleaned = cleaned.replace(/<meta[^>]+name\s*=\s*["']referrer["'][^>]*>/gi, '');
+  const injection = `<meta name="referrer" content="no-referrer"><base href="https://api.nyxora.tv/">${buildNyxoraShieldScript(virtualPath)}${buildProxyVideoTrackerScript()}`;
+  if (/<head[^>]*>/i.test(cleaned)) {
+    cleaned = cleaned.replace(/<head[^>]*>/i, (m) => `${m}${injection}`);
+  } else {
+    cleaned = `${injection}${cleaned}`;
+  }
+  return cleaned;
+}
+
+app.get('/api/nyxora/player', async (req: Request, res: Response) => {
+  const mediaType = typeof req.query.type === 'string' ? req.query.type.trim() : 'movie';
+  const mediaId = typeof req.query.id === 'string' ? req.query.id.trim() : '';
+  const season = typeof req.query.season === 'string' ? req.query.season.trim() : '1';
+  const episode = typeof req.query.episode === 'string' ? req.query.episode.trim() : '1';
+
+  if ((mediaType !== 'movie' && mediaType !== 'tv') || !/^\d+$/.test(mediaId)) {
+    res.status(400).send('Paramètres Nyxora invalides.');
+    return;
+  }
+
+  const virtualPath = mediaType === 'movie' ? `/movie/${mediaId}` : `/tv/${mediaId}/${season}/${episode}`;
+  const upstreamUrl = `https://api.nyxora.tv${virtualPath}`;
+
+  try {
+    const { response } = await safeFetch(upstreamUrl, {
+      Accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      Referer: 'https://api.nyxora.tv/',
+    }, 15000);
+
+    const bodyBuf = await readBodyWithLimit(response, 2 * 1024 * 1024);
+    const rawText = bodyBuf.toString('utf-8');
+    if (!response.ok) {
+      res.status(502).send(`<!doctype html><html lang="fr"><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#070907;color:#d7dfd6;font-family:system-ui,sans-serif;text-align:center;padding:24px"><div><p style="font-size:16px;margin:0 0 8px">Titre indisponible sur Nyxora</p></div></body></html>`);
+      return;
+    }
+
+    const cleanHtml = sanitizeNyxoraHtml(rawText, virtualPath);
+    res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').setHeader('Cache-Control', 'no-store').send(cleanHtml);
+  } catch {
+    res.status(502).send(`<!doctype html><html lang="fr"><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#070907;color:#d7dfd6;font-family:system-ui,sans-serif;text-align:center;padding:24px"><div><p style="font-size:16px;margin:0 0 8px">Impossible de charger Nyxora</p></div></body></html>`);
+  }
+});
+
 const DISCORD_WEBHOOK_HOSTS = new Set([
   'discord.com',
   'discordapp.com',

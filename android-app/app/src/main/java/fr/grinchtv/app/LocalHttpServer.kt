@@ -237,8 +237,10 @@ class LocalHttpServer(
                 path == "/api/iptv/stream" -> handleIptvStream(output, url, req.headers)
                 path == "/api/heiwa/availability" -> handleHeiwaAvailability(output, url)
                 path == "/api/moviez/availability" -> handleMoviezAvailability(output, url)
+                path == "/api/nyxora/availability" -> handleNyxoraAvailability(output, url)
                 path == "/api/blinkflux/player" -> handleBlinkFluxPlayer(output, url)
                 path == "/api/moviez/player" -> handleMoviezPlayer(output, url)
+                path == "/api/nyxora/player" -> handleNyxoraPlayer(output, url)
                 path == "/api/moviez/stream" || path == "/api/v2/stream" -> handleMoviezStream(output, req)
                 path == "/api/discord/status" -> handleDiscordStatus(output)
                 path == "/api/discord/request" -> handleDiscordRequest(output, req)
@@ -1844,6 +1846,87 @@ document.addEventListener('DOMContentLoaded',purgeInjectedAds);
         } catch (_: Exception) {
             val body = """{"ok":false,"configured":true,"error":"Impossible d'envoyer la demande pour le moment."}""".toByteArray()
             sendBytes(output, 502, "application/json; charset=utf-8", "no-store", body)
+        }
+    }
+
+    private fun handleNyxoraAvailability(output: OutputStream, reqUrl: HttpUrl) {
+        val type = reqUrl.queryParameter("type")?.trim() ?: "movie"
+        val id = reqUrl.queryParameter("id")?.trim().orEmpty()
+        val season = reqUrl.queryParameter("season")?.trim() ?: "1"
+        val episode = reqUrl.queryParameter("episode")?.trim() ?: "1"
+
+        if ((type != "movie" && type != "tv") || id.isEmpty()) {
+            sendBytes(output, 200, "application/json; charset=utf-8", "no-store", """{"available":false}""".toByteArray())
+            return
+        }
+
+        val upstreamUrl = if (type == "movie") "https://api.nyxora.tv/movie/$id" else "https://api.nyxora.tv/tv/$id/$season/$episode"
+        try {
+            val (_, resp) = safeFetch(
+                upstreamUrl,
+                mapOf(
+                    "Accept" to "text/html,application/xhtml+xml,*/*;q=0.8",
+                    "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                    "Referer" to "https://api.nyxora.tv/"
+                ),
+                8_000L
+            )
+            resp.use { r ->
+                val txt = r.body?.byteStream()?.let { readBounded(it, 1024 * 1024) }?.toString(Charsets.UTF_8).orEmpty()
+                val available = r.isSuccessful && (txt.contains("video") || txt.contains("player") || txt.contains("src=") || txt.length > 500)
+                sendBytes(output, 200, "application/json; charset=utf-8", "no-store", """{"available":$available}""".toByteArray())
+            }
+        } catch (_: Exception) {
+            sendBytes(output, 200, "application/json; charset=utf-8", "no-store", """{"available":false}""".toByteArray())
+        }
+    }
+
+    private fun handleNyxoraPlayer(output: OutputStream, reqUrl: HttpUrl) {
+        val mediaType = reqUrl.queryParameter("type")?.trim()?.takeIf { it.isNotEmpty() } ?: "movie"
+        val mediaId = reqUrl.queryParameter("id")?.trim().orEmpty()
+        val season = reqUrl.queryParameter("season")?.trim()?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) } ?: "1"
+        val episode = reqUrl.queryParameter("episode")?.trim()?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) } ?: "1"
+
+        if ((mediaType != "movie" && mediaType != "tv") || mediaId.isEmpty() || !mediaId.all(Char::isDigit)) {
+            sendBytes(output, 400, "text/plain; charset=utf-8", "no-store", "Paramètres Nyxora invalides.".toByteArray())
+            return
+        }
+
+        val virtualPath = if (mediaType == "movie") "/movie/$mediaId" else "/tv/$mediaId/$season/$episode"
+        val upstreamUrl = "https://api.nyxora.tv$virtualPath"
+
+        try {
+            val (_, resp) = safeFetch(
+                upstreamUrl,
+                mapOf(
+                    "Accept" to "text/html,application/xhtml+xml,*/*;q=0.8",
+                    "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                    "Referer" to "https://api.nyxora.tv/"
+                ),
+                15_000L
+            )
+            resp.use { r ->
+                val rawText = r.body?.byteStream()?.let { readBounded(it, 2 * 1024 * 1024) }?.toString(Charsets.UTF_8).orEmpty()
+                if (!r.isSuccessful) {
+                    sendBytes(output, 502, "text/html; charset=utf-8", "no-store", """<!doctype html><html lang="fr"><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#070907;color:#d7dfd6;font-family:system-ui,sans-serif;text-align:center;padding:24px"><div><p style="font-size:16px;margin:0 0 8px">Titre indisponible sur Nyxora</p></div></body></html>""".toByteArray())
+                    return
+                }
+                val cleanHtml = sanitizeNyxoraHtml(rawText, virtualPath)
+                sendBytes(output, 200, "text/html; charset=utf-8", "no-store", cleanHtml.toByteArray(Charsets.UTF_8))
+            }
+        } catch (_: Exception) {
+            sendBytes(output, 502, "text/html; charset=utf-8", "no-store", """<!doctype html><html lang="fr"><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#070907;color:#d7dfd6;font-family:system-ui,sans-serif;text-align:center;padding:24px"><div><p style="font-size:16px;margin:0 0 8px">Impossible de charger Nyxora</p></div></body></html>""".toByteArray())
+        }
+    }
+
+    private fun sanitizeNyxoraHtml(html: String, virtualPath: String): String {
+        val shield = """<script>(function(){try{window.open=function(){return null;};var N=function(){};N.permission='denied';N.requestPermission=function(){return Promise.resolve('denied');};Object.defineProperty(window,'Notification',{value:N,writable:false,configurable:false});}catch(e){}var A=['api.nyxora.tv','nyxora.tv','cdn.jsdelivr.net','www.gstatic.com','image.tmdb.org'];try{if(location.hostname)A.push(location.hostname.toLowerCase());}catch(e){}var R=/(?:popads|adsterra|monetag|acscdn|propellerads|popcash)/i;function ok(u){if(!u)return true;try{var s=String(u);if(s.indexOf('data:')===0||s.indexOf('blob:')===0)return true;var h=new URL(s,document.baseURI||location.href).hostname.toLowerCase();return A.some(function(a){return h===a||h.endsWith('.'+a);});}catch(e){return false;}}function blk(n){if(!n||!n.tagName)return false;var t=n.tagName.toUpperCase();if(t==='SCRIPT'){var s=String(n.src||'');if(s&&(!ok(s)||R.test(s)))return true;if(!s&&n.textContent&&R.test(n.textContent))return true;}if(t==='IFRAME'||t==='OBJECT'||t==='EMBED'){var i=String(n.src||'');if(!i||!ok(i))return true;}return false;}try{var oa=Node.prototype.appendChild;Node.prototype.appendChild=function(n){return blk(n)?n:oa.apply(this,arguments);};var oi=Node.prototype.insertBefore;Node.prototype.insertBefore=function(n){return blk(n)?n:oi.apply(this,arguments);};}catch(e){}setInterval(function(){try{var els=document.querySelectorAll('body > *');for(var i=0;i<els.length;i++){var e=els[i];if(!e||e.tagName==='SCRIPT'||e.tagName==='STYLE'||e.tagName==='LINK')continue;if(e.querySelector&&e.querySelector('video'))continue;var cs=getComputedStyle(e);if(cs.position==='fixed'||cs.position==='sticky'||parseInt(cs.zIndex||'0',10)>=1000||e.tagName==='IFRAME'||e.tagName==='INS')e.remove();}}catch(e){}},500);})();</script>"""
+        val injection = """<meta name="referrer" content="no-referrer"><base href="https://api.nyxora.tv/">$shield${buildProxyVideoTrackerScript()}"""
+        val headMatch = headOpenRe.find(html)
+        return if (headMatch != null) {
+            html.substring(0, headMatch.range.last + 1) + injection + html.substring(headMatch.range.last + 1)
+        } else {
+            injection + html
         }
     }
 }

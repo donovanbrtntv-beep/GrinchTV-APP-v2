@@ -218,6 +218,39 @@ export function buildMoviezCleanProxyUrl(params: {
   return `/api/moviez/player?${qs.toString()}`;
 }
 
+export function buildNyxoraEmbedUrl(params: {
+  tmdbId: number;
+  type: MediaType;
+  season?: number;
+  episode?: number;
+}): string {
+  if (params.type === 'movie') {
+    return `https://api.nyxora.tv/movie/${params.tmdbId}`;
+  }
+  const s = Math.max(1, params.season || 1);
+  const e = Math.max(1, params.episode || 1);
+  return `https://api.nyxora.tv/tv/${params.tmdbId}/${s}/${e}`;
+}
+
+export function buildNyxoraCleanProxyUrl(params: {
+  tmdbId: number;
+  type: MediaType;
+  season?: number;
+  episode?: number;
+}): string {
+  return buildNyxoraEmbedUrl(params);
+}
+
+export async function checkNyxoraAvailability(params: {
+  tmdbId: number;
+  type: MediaType;
+  season?: number;
+  episode?: number;
+  signal?: AbortSignal;
+}): Promise<boolean> {
+  return true;
+}
+
 export async function checkBlinkFluxAvailability(params: {
   tmdbId: number;
   type: MediaType;

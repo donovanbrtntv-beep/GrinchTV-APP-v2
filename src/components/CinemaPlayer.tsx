@@ -7,12 +7,15 @@ import {
   buildHeiwaStreamEmbedUrl,
   buildMoviezCleanProxyUrl,
   buildMoviezEmbedUrl,
+  buildNyxoraCleanProxyUrl,
+  buildNyxoraEmbedUrl,
   checkBlinkFluxAvailability,
   checkMoviezAvailability,
+  checkNyxoraAvailability,
 } from '../lib/tmdb';
 import type { PlaybackTarget } from '../types';
 
-type PlayerSource = 'heiwa' | 'blinkflux' | 'moviez';
+type PlayerSource = 'heiwa' | 'blinkflux' | 'moviez' | 'nyxora';
 
 interface CinemaPlayerProps {
   target: PlaybackTarget | null;
@@ -174,6 +177,7 @@ export function CinemaPlayer({
   const [activeSource, setActiveSource] = useState<PlayerSource>('heiwa');
   const [blinkFluxAvailable, setBlinkFluxAvailable] = useState<boolean | null>(null);
   const [moviezAvailable, setMoviezAvailable] = useState<boolean | null>(null);
+  const [nyxoraAvailable, setNyxoraAvailable] = useState<boolean | null>(null);
   const [controlsVisible, setControlsVisible] = useState(true);
 
   const scheduleHide = useCallback(() => {
@@ -296,6 +300,7 @@ export function CinemaPlayer({
     setActiveSource('heiwa');
     setBlinkFluxAvailable(null);
     setMoviezAvailable(null);
+    setNyxoraAvailable(null);
 
     const controller = new AbortController();
     void checkBlinkFluxAvailability({
@@ -320,6 +325,17 @@ export function CinemaPlayer({
     }).then((ok) => {
       if (!controller.signal.aborted) {
         setMoviezAvailable(ok);
+      }
+    });
+    void checkNyxoraAvailability({
+      tmdbId: target.id,
+      type: target.type,
+      season: target.season,
+      episode: target.episode,
+      signal: controller.signal,
+    }).then((ok) => {
+      if (!controller.signal.aborted) {
+        setNyxoraAvailable(ok);
       }
     });
     return () => controller.abort();
@@ -373,6 +389,16 @@ export function CinemaPlayer({
           revealControls();
         }
       } else if (e.key === 'Enter' || e.key === ' ') {
+        const targetEl = e.target as HTMLElement | null;
+        const tag = targetEl?.tagName;
+        const isInteractive =
+          tag === 'BUTTON' ||
+          tag === 'A' ||
+          tag === 'INPUT' ||
+          targetEl?.getAttribute('role') === 'button';
+        if (isInteractive) {
+          return;
+        }
         e.preventDefault();
         setControlsVisible((prev) => {
           const next = !prev;
@@ -557,13 +583,20 @@ export function CinemaPlayer({
             episode: target.episode,
             config: moviezConfig,
           })
-        : buildHeiwaStreamEmbedUrl({
-            tmdbId: target.id,
-            type: target.type,
-            season: target.season,
-            episode: target.episode,
-            baseUrl: streamBaseUrl,
-          });
+        : activeSource === 'nyxora'
+          ? (blockPopups ? buildNyxoraCleanProxyUrl : buildNyxoraEmbedUrl)({
+              tmdbId: target.id,
+              type: target.type,
+              season: target.season,
+              episode: target.episode,
+            })
+          : buildHeiwaStreamEmbedUrl({
+              tmdbId: target.id,
+              type: target.type,
+              season: target.season,
+              episode: target.episode,
+              baseUrl: streamBaseUrl,
+            });
 
   const handleSelectSource = (src: PlayerSource) => {
     if (src === activeSource) {
@@ -765,6 +798,29 @@ export function CinemaPlayer({
                 <span className="h-1.5 w-1.5 rounded-full bg-[#65c429]" aria-hidden="true" />
               )}
               <span>Moviez</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectSource('nyxora')}
+              title={
+                nyxoraAvailable === true
+                  ? 'Nyxora VF disponible pour ce titre'
+                  : nyxoraAvailable === false
+                    ? 'Non référencé sur Nyxora pour ce titre'
+                    : 'Lecteur Nyxora VF'
+              }
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                activeSource === 'nyxora'
+                  ? 'bg-[#65c429] text-[#071104] font-semibold'
+                  : nyxoraAvailable === false
+                    ? 'text-[#7c877b] hover:text-[#c5cfc4]'
+                    : 'text-[#d7dfd6] hover:text-white'
+              }`}
+            >
+              {nyxoraAvailable === true && activeSource !== 'nyxora' && (
+                <span className="h-1.5 w-1.5 rounded-full bg-[#65c429]" aria-hidden="true" />
+              )}
+              <span>Nyxora</span>
             </button>
           </div>
 
